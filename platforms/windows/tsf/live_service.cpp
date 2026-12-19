@@ -248,13 +248,13 @@ public:
         if (found == states_.end() || found->second->editing) return S_OK;
         auto state = found->second;
         // The caret or the text may have moved away from the full stop just written.
-        if (state->stop && !at_stop(*state, cookie)) { state->stop.reset(); window_.hide(); }
+        if (state->stop && !at_stop(*state, cookie)) { state->stop.reset(); window_.hide(); window_.forget_caret(); }
         // A click or an edit elsewhere: a space before the caret is now the user's own.
         if (state->automatic_space && !at_automatic_space(*state, cookie)) state->automatic_space.reset();
         if (state->host.active() && (!state->host.can_edit(cookie) || !allows_conversion(context, cookie))) {
             // Mouse selection or an external edit invalidates candidate UI
             // immediately, before another key can select an obsolete choice.
-            window_.hide(); state->retired = true; cleanup(state);
+            window_.hide(); window_.forget_caret(); state->retired = true; cleanup(state);
             if (unadvise(state)) states_.erase(context);
         }
         return S_OK;
@@ -737,6 +737,7 @@ private:
     }
     void leave() {
         window_.hide();
+        window_.forget_caret();
         // An answer for a word that was left is not kept.
         if (lookups_) lookups_->drop();
         for (auto item = states_.begin(); item != states_.end();) {

@@ -32,7 +32,19 @@ public:
         arrange(choices, selected);
         const std::wstring more = candidate_more_line(rows_, expanded_);
         RECT caret{};
-        if (!caret_rect(context, cookie, caret)) { hide(); return; }
+        const auto placement = caret_rect(context, cookie, caret);
+        if (placement == CaretResult::Clipped) { hide(); return; }
+        if (placement == CaretResult::Unavailable) {
+            // Chromium's TSF view can briefly report TF_E_NOLAYOUT while a key is
+            // being composed. Keep the box at the last valid caret for this context
+            // instead of making the suggestions flicker away.
+            if (!have_caret_ || caret_context_ != context) { hide(); return; }
+            caret = last_caret_;
+        } else {
+            last_caret_ = caret;
+            caret_context_ = context;
+            have_caret_ = true;
+        }
         hide();
         if (!ensure_box_class()) return;
         mode_ = mode;
@@ -82,7 +94,7 @@ public:
     void show_mode(ITfContext* context, TfEditCookie cookie, int mode) {
         hide();
         RECT caret{};
-        if (!caret_rect(context, cookie, caret)) return;
+        if (caret_rect(context, cookie, caret) != CaretResult::Ok) return;
         const std::wstring text = mode_notice(mode);
         const int width = 320, height = 26;
         const auto monitor = MonitorFromRect(&caret, MONITOR_DEFAULTTONEAREST);
@@ -101,6 +113,8 @@ public:
         notice_ = true;
     }
     bool showing_mode() const { return window_ && notice_; }
+    // Drop the fallback caret when focus leaves this context.
+    void forget_caret() { have_caret_ = false; caret_context_ = nullptr; }
     // Lays out the rows for these choices without drawing them, so Ctrl+N picks what the
     // window is about to show when a key comes before it.
     void arrange(const std::vector<std::u16string>& choices, std::size_t selected) {
@@ -130,15 +144,21 @@ private:
 
     struct HintMetrics { int width = 0, height = 0, key_column = 0; };
 
+    enum class CaretResult { Ok, Clipped, Unavailable };
     static void CALLBACK hide_note(HWND note, UINT, UINT_PTR id, DWORD) { KillTimer(note, id); ShowWindow(note, SW_HIDE); }
-    static bool caret_rect(ITfContext* context, TfEditCookie cookie, RECT& caret) {
+    static CaretResult caret_rect(ITfContext* context, TfEditCookie cookie, RECT& caret) {
         ComPtr<ITfContextView> view;
         TF_SELECTION selection{}; ULONG count = 0; BOOL clipped = FALSE;
-        if (FAILED(context->GetActiveView(view.put())) || !view ||
-            FAILED(context->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &selection, &count)) || !selection.range) return false;
+        if (FAILED(context->GetActiveView(view.put())) || !view) return CaretResult::Unavailable;
+        const auto selected = context->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &selection, &count);
+        if (FAILED(selected) || !selection.range || count == 0) {
+            if (selection.range) selection.range->Release();
+            return CaretResult::Unavailable;
+        }
         const auto hr = view->GetTextExt(cookie, selection.range, &caret, &clipped);
         selection.range->Release();
-        return SUCCEEDED(hr) && !clipped;
+        if (FAILED(hr)) return CaretResult::Unavailable;
+        return clipped ? CaretResult::Clipped : CaretResult::Ok;
     }
 
     static ATOM ensure_box_class() {
@@ -473,6 +493,9 @@ private:
         return DefWindowProcW(hwnd, message, first, second);
     }
 
+    bool have_caret_ = false;
+    ITfContext* caret_context_ = nullptr;
+    RECT last_caret_{};
     HWND window_ = nullptr;
     HWND button_ = nullptr;
     HWND panel_ = nullptr;
