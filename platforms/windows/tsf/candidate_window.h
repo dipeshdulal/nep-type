@@ -56,11 +56,11 @@ public:
         MONITORINFO info{}; info.cbSize = sizeof(info); GetMonitorInfoW(monitor, &info);
         const int work_width = static_cast<int>(info.rcWork.right - info.rcWork.left);
         const int work_height = static_cast<int>(info.rcWork.bottom - info.rcWork.top);
-        const std::wstring mode_text = mode_line(mode);
-        const int max_width = std::max(px(120, box_dpi_), std::min(px(480, box_dpi_), work_width - px(12, box_dpi_)));
-        BoxLayout layout = measure_box(box_dpi_, mode_text, choices, rows_, more, stop, max_width);
-        const int width = std::max(1, layout.width);
-        const int height = std::max(1, layout.height);
+        (void)work_height;
+        const int max_window_width = std::max(px(180, box_dpi_), work_width - px(12, box_dpi_));
+        const CompactLayout layout = measure_compact_box(box_dpi_, choices, rows_, selected_index_, stop_, more, max_window_width);
+        const int width = std::max(1, layout.window_w);
+        const int height = std::max(1, layout.window_h);
         const int x = std::max<int>(info.rcWork.left, std::min<int>(caret.left, info.rcWork.right - width));
         const int y = caret.bottom + px(3, box_dpi_) + height < info.rcWork.bottom
             ? caret.bottom + px(3, box_dpi_)
@@ -70,15 +70,15 @@ public:
             x, y, width, height, nullptr, nullptr, module, nullptr);
         if (!window_) return;
         SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
-        style_popup(window_, palette, box_dpi_, width, height);
-        const int button_side = px(kInfoButtonSide, box_dpi_);
-        const int button_x = width - px(8, box_dpi_) - button_side;
-        const int button_y = px(8, box_dpi_) + (layout.header_h - button_side) / 2;
+        style_compact_popup(window_, palette, box_dpi_, layout);
+        const int button_side = layout.chip_size;
         button_ = CreateWindowExW(0, L"BUTTON", L"Shortcut hints",
             WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-            button_x, button_y, button_side, button_side, window_,
+            layout.chip_x, layout.chip_y, button_side, button_side, window_,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(kInfoButtonId)), module, nullptr);
         if (button_) {
+            HRGN circle = CreateEllipticRgn(0, 0, button_side + 1, button_side + 1);
+            if (circle) SetWindowRgn(button_, circle, TRUE);
             button_original_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
                 button_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&CandidateWindow::button_proc)));
             SetWindowLongPtrW(button_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
@@ -180,13 +180,23 @@ private:
         FontSet(const FontSet&) = delete;
         FontSet& operator=(const FontSet&) = delete;
     };
-    struct BoxLayout {
-        int width = 0, height = 0;
+    struct CompactItem {
+        std::size_t index = 0;
+        int x = 0, width = 0;
+        bool roman = false;
+    };
+    struct CompactLayout {
+        int window_w = 0, window_h = 0;
+        int strip_w = 0, strip_h = 0;
         int pad_x = 0, pad_top = 0, pad_bottom = 0;
-        int header_h = 0, header_gap = 0;
-        int row_h = 0, row_gap = 0, row_pad_x = 0, row_radius = 0;
-        int footer_gap = 0, footer_rule = 0, footer_pad = 0, footer_line = 0;
-        bool has_footer = false;
+        int row_top = 0, row_h = 0;
+        int item_h = 0, item_y = 0, item_gap = 0, item_pad_x = 0, item_radius = 0;
+        int chip_x = 0, chip_y = 0, chip_size = 0, chip_gap = 0;
+        bool has_divider = false;
+        int divider_x = 0, divider_top = 0, divider_h = 0;
+        bool show_chevron = false, chevron_up = false;
+        int chevron_divider_x = 0, chevron_x = 0, chevron_w = 0;
+        std::vector<CompactItem> items;
     };
     struct HintLayout {
         int width = 0, height = 0;
@@ -398,6 +408,16 @@ private:
         });
         return atom;
     }
+    static void style_popup_dark(HWND hwnd, const Palette& palette) {
+        using DwmSet = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+        static const DwmSet set_attribute = [] {
+            HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
+            return dwm ? reinterpret_cast<DwmSet>(GetProcAddress(dwm, "DwmSetWindowAttribute")) : nullptr;
+        }();
+        if (!set_attribute) return;
+        const BOOL dark_mode = (GetRValue(palette.surface) + GetGValue(palette.surface) + GetBValue(palette.surface)) / 3 < 128 ? TRUE : FALSE;
+        set_attribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark_mode, sizeof(dark_mode));
+    }
     static void style_popup(HWND hwnd, const Palette& palette, UINT dpi, int width, int height) {
         using DwmSet = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
         static const DwmSet set_attribute = [] {
@@ -409,71 +429,117 @@ private:
             const int preference = 2; // DWMWCP_ROUND
             if (SUCCEEDED(set_attribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &preference, sizeof(preference))))
                 rounded = true;
-            const BOOL dark_mode = (GetRValue(palette.surface) + GetGValue(palette.surface) + GetBValue(palette.surface)) / 3 < 128 ? TRUE : FALSE;
-            set_attribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark_mode, sizeof(dark_mode));
         }
+        style_popup_dark(hwnd, palette);
         if (!rounded) {
             const int radius = std::max(2, px(8, dpi));
             HRGN region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
             if (region) SetWindowRgn(hwnd, region, TRUE);
         }
     }
+    static void style_compact_popup(HWND hwnd, const Palette& palette, UINT dpi, const CompactLayout& layout) {
+        style_popup_dark(hwnd, palette);
+        const int radius = std::max(2, px(10, dpi));
+        HRGN strip = CreateRoundRectRgn(0, 0, layout.strip_w + 1, layout.strip_h + 1, radius * 2, radius * 2);
+        HRGN chip = CreateEllipticRgn(layout.chip_x, layout.chip_y,
+            layout.chip_x + layout.chip_size + 1, layout.chip_y + layout.chip_size + 1);
+        if (!strip || !chip) {
+            if (strip) DeleteObject(strip);
+            if (chip) DeleteObject(chip);
+            return;
+        }
+        HRGN both = CreateRectRgn(0, 0, 1, 1);
+        if (both) {
+            CombineRgn(both, strip, chip, RGN_OR);
+            SetWindowRgn(hwnd, both, TRUE); // system owns `both`
+        }
+        DeleteObject(strip);
+        DeleteObject(chip);
+    }
 
-    static BoxLayout compute_box_layout(HDC dc, const FontSet& fonts, UINT dpi,
-        const std::wstring& mode, const std::vector<std::u16string>& choices,
-        const CandidateRows& rows, const std::wstring& more, bool stop, int max_width) {
-        BoxLayout out{};
-        out.pad_x = px(8, dpi);
-        out.pad_top = px(8, dpi);
-        out.pad_bottom = px(7, dpi);
-        out.header_h = std::max(px(28, dpi), line_height(dc, fonts.mode) + px(8, dpi));
-        out.header_gap = px(3, dpi);
+    static CompactLayout compute_compact_layout(HDC dc, const FontSet& fonts, UINT dpi,
+        const std::vector<std::u16string>& choices, const CandidateRows& rows,
+        std::size_t selected, bool stop, const std::wstring& more, int max_window_width) {
+        CompactLayout out{};
+        out.pad_x = px(10, dpi);
+        out.pad_top = px(5, dpi);
+        out.pad_bottom = px(6, dpi);
+        out.item_pad_x = px(11, dpi);
+        out.item_radius = px(8, dpi);
+        out.item_gap = px(4, dpi);
+        out.chip_gap = px(8, dpi);
+        out.chip_size = px(kInfoButtonSide, dpi);
         const int word_line = std::max({line_height(dc, fonts.word), line_height(dc, fonts.word_bold),
             line_height(dc, fonts.word_dev), line_height(dc, fonts.word_dev_bold)});
-        out.row_h = std::max(px(32, dpi), word_line + px(10, dpi));
-        out.row_gap = px(2, dpi);
-        out.row_pad_x = px(10, dpi);
-        out.row_radius = px(6, dpi);
-        out.has_footer = !more.empty();
-        out.footer_gap = px(5, dpi);
-        out.footer_rule = std::max(1, px(1, dpi));
-        out.footer_pad = px(4, dpi);
-        out.footer_line = std::max(px(20, dpi), line_height(dc, fonts.footer));
+        out.row_h = std::max(px(40, dpi), word_line + px(18, dpi));
+        out.item_h = std::max(px(32, dpi), word_line + px(10, dpi));
+        out.row_top = out.pad_top;
+        out.item_y = out.row_top + (out.row_h - out.item_h) / 2;
 
-        int row_width = 0;
-        for (std::size_t row = 0; row < rows.count; ++row) {
-            const auto text = wide(choices[rows.first + row]);
-            const int normal = text_width(dc, word_font(fonts, text, false), text);
-            const int bold = text_width(dc, word_font(fonts, text, true), text);
-            row_width = std::max(row_width, std::max(normal, bold));
+        struct Child { std::size_t index; bool roman; };
+        std::vector<Child> children;
+        const bool has_roman = !stop && rows.count > 0 && rows.first == 0;
+        if (has_roman) {
+            children.push_back({0, true});
+            for (std::size_t r = 1; r < rows.count; ++r) children.push_back({rows.first + r, false});
+        } else {
+            for (std::size_t r = 0; r < rows.count; ++r) children.push_back({rows.first + r, false});
         }
-        const int header_width = out.pad_x + px(4, dpi) + text_width(dc, fonts.mode, mode) +
-            px(6, dpi) + px(kInfoButtonSide, dpi) + out.pad_x;
-        int footer_width = 0;
-        if (!more.empty()) {
-            std::wstring rest = more;
-            int chevron = 0;
-            if (rest.rfind(L"⌄ ", 0) == 0) {
-                rest = rest.substr(2);
-                chevron = text_width(dc, fonts.symbol, L"⌄") + px(5, dpi);
+        int x = out.pad_x;
+        for (std::size_t i = 0; i < children.size(); ++i) {
+            if (i > 0) {
+                if (has_roman && i == 1) {
+                    const int margin = px(4, dpi);
+                    x += out.item_gap;
+                    out.has_divider = true;
+                    out.divider_x = x + margin;
+                    out.divider_h = std::max(px(20, dpi), line_height(dc, fonts.word));
+                    out.divider_top = out.row_top + (out.row_h - out.divider_h) / 2;
+                    x += std::max(1, px(1, dpi)) + 2 * margin + out.item_gap;
+                } else {
+                    x += out.item_gap;
+                }
             }
-            footer_width = out.pad_x + px(8, dpi) + chevron + text_width(dc, fonts.footer, rest) + px(8, dpi) + out.pad_x;
+            const std::wstring text = wide(choices[children[i].index]);
+            const bool roman = children[i].roman;
+            HFONT normal = roman ? fonts.word : word_font(fonts, text, false);
+            HFONT bold = roman ? fonts.word_bold : word_font(fonts, text, true);
+            const int width = std::max(text_width(dc, normal, text), text_width(dc, bold, text)) + 2 * out.item_pad_x;
+            CompactItem item;
+            item.index = children[i].index;
+            item.x = x;
+            item.width = width;
+            item.roman = roman;
+            out.items.push_back(item);
+            x += width;
         }
-        const int desired = std::max({px(stop ? 164 : 212, dpi), header_width,
-            out.pad_x + out.row_pad_x + row_width + out.row_pad_x + out.pad_x, footer_width});
-        out.width = max_width > 0 ? std::min(desired, max_width) : desired;
-        out.height = out.pad_top + out.header_h + out.header_gap + out.pad_bottom
-            + static_cast<int>(rows.count) * out.row_h + (rows.count > 1 ? static_cast<int>(rows.count - 1) * out.row_gap : 0);
-        if (out.has_footer) out.height += out.footer_gap + out.footer_rule + out.footer_pad + out.footer_line;
-        out.height = std::max(out.height, 1);
+        // The "N more / PgDn" indicator is an icon-only chevron at the right end of the strip.
+        out.show_chevron = !stop && !more.empty();
+        out.chevron_up = more.rfind(L"PgUp", 0) == 0;
+        if (out.show_chevron) {
+            const int before = px(4, dpi);
+            out.chevron_divider_x = x + before;
+            out.chevron_x = out.chevron_divider_x + std::max(1, px(1, dpi)) + px(3, dpi);
+            out.chevron_w = px(22, dpi);
+            x = out.chevron_x + out.chevron_w;
+        }
+        const int content_w = x + out.pad_x;
+        const int desired = std::max(px(120, dpi), content_w);
+        const int max_strip = std::max(px(80, dpi), max_window_width - out.chip_gap - out.chip_size);
+        out.strip_w = std::min(desired, max_strip);
+        out.strip_h = out.pad_top + out.row_h + out.pad_bottom;
+        out.chip_x = out.strip_w + out.chip_gap;
+        out.chip_y = out.pad_top + (out.row_h - out.chip_size) / 2;
+        out.window_w = std::max(1, out.chip_x + out.chip_size);
+        out.window_h = std::max(1, out.strip_h);
         return out;
     }
-    static BoxLayout measure_box(UINT dpi, const std::wstring& mode,
+    static CompactLayout measure_compact_box(UINT dpi,
         const std::vector<std::u16string>& choices, const CandidateRows& rows,
-        const std::wstring& more, bool stop, int max_width) {
+        std::size_t selected, bool stop, const std::wstring& more, int max_window_width) {
         HDC dc = GetDC(nullptr);
         FontSet fonts(dpi);
-        BoxLayout layout = compute_box_layout(dc, fonts, dpi, mode, choices, rows, more, stop, max_width);
+        CompactLayout layout = compute_compact_layout(dc, fonts, dpi, choices, rows, selected, stop, more, max_window_width);
         if (dc) ReleaseDC(nullptr, dc);
         return layout;
     }
@@ -638,10 +704,11 @@ private:
         const UINT dpi = dpi_for_window(dis.hwndItem ? GetParent(dis.hwndItem) : nullptr);
         HDC dc = dis.hDC;
         const RECT rc = dis.rcItem;
-        HBRUSH bg = CreateSolidBrush(palette.surface);
+        const bool active = button_hover_ || button_pressed_;
+        const COLORREF fill = active ? (button_pressed_ ? palette.chip_press : palette.chip_hover) : palette.surface;
+        HBRUSH bg = CreateSolidBrush(fill);
         FillRect(dc, &rc, bg);
         DeleteObject(bg);
-        const bool active = button_hover_ || button_pressed_;
         gdiplus();
         const float side = static_cast<float>(std::max<LONG>(1, rc.right - rc.left));
         const float left = static_cast<float>(rc.left);
@@ -649,15 +716,13 @@ private:
         const float scale = unit(dpi);
         const float cx = left + side * 0.5f;
         const float cy = top + side * 0.5f;
+        const float thin = std::max(1.0f, scale) * (palette.high_contrast ? 1.5f : 1.0f);
         {
             Gdiplus::Graphics g(dc);
             g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
             g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-            if (active) {
-                const COLORREF fill = button_pressed_ ? palette.chip_press : palette.chip_hover;
-                Gdiplus::SolidBrush brush(plus(fill));
-                g.FillEllipse(&brush, left, top, side - 1.0f, side - 1.0f);
-            }
+            Gdiplus::Pen border(plus(palette.border), thin);
+            g.DrawEllipse(&border, left + thin * 0.5f, top + thin * 0.5f, side - thin, side - thin);
             const COLORREF glyph = button_pressed_ ? palette.chip_press_icon
                 : (button_hover_ ? palette.chip_hover_icon : palette.icon);
             Gdiplus::Pen ring(plus(glyph), 1.35f * scale);
@@ -671,7 +736,6 @@ private:
             stem.SetEndCap(Gdiplus::LineCapRound);
             g.DrawLine(&stem, cx, cy - 0.85f * scale, cx, cy + 4.15f * scale);
         }
-        if (dis.itemState & ODS_SELECTED) { /* ownerdraw hover/press already painted */ }
     }
 
     void paint_box(HWND hwnd) {
@@ -684,79 +748,65 @@ private:
         const UINT dpi = box_dpi_ ? box_dpi_ : dpi_for_window(hwnd);
         const auto palette = make_palette();
         const auto more = candidate_more_line(rows_, expanded_);
-        const std::wstring mode = mode_line(mode_);
         FontSet fonts(dpi);
         HBITMAP bitmap = nullptr; HGDIOBJ old = nullptr;
         HDC mem = create_buffer(dc, width, height, bitmap, old);
         if (!mem) { EndPaint(hwnd, &ps); return; }
         draw_surface_fill(mem, width, height, palette.surface);
-        const BoxLayout layout = compute_box_layout(mem, fonts, dpi, mode, shown_, rows_, more, stop_, width);
+        const CompactLayout layout = compute_compact_layout(mem, fonts, dpi, shown_, rows_, selected_index_, stop_, more, width);
         const float thin = std::max(1.0f, unit(dpi));
-        const int rows_top = layout.pad_top + layout.header_h + layout.header_gap;
         gdiplus();
         {
             Gdiplus::Graphics g(mem);
             g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
             g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-            Gdiplus::GraphicsPath border_path;
-            add_round_rect(border_path, thin * 0.5f, thin * 0.5f, width - thin, height - thin, static_cast<float>(px(8, dpi)));
-            Gdiplus::Pen border(plus(palette.border), thin);
-            g.DrawPath(&border, &border_path);
-            for (std::size_t row = 0; row < rows_.count; ++row) {
-                const std::size_t index = rows_.first + row;
-                const int y = rows_top + static_cast<int>(row) * (layout.row_h + layout.row_gap);
-                const bool is_selected = index == selected_index_;
-                if (is_selected) {
-                    Gdiplus::GraphicsPath pill;
-                    add_round_rect(pill, static_cast<float>(layout.pad_x), static_cast<float>(y),
-                        static_cast<float>(width - 2 * layout.pad_x), static_cast<float>(layout.row_h),
-                        static_cast<float>(layout.row_radius));
-                    Gdiplus::SolidBrush fill(plus(palette.accent));
-                    g.FillPath(&fill, &pill);
-                    if (palette.high_contrast) {
-                        Gdiplus::Pen outline(plus(palette.text), thin);
-                        g.DrawPath(&outline, &pill);
-                    }
+            // Rounded strip surface.
+            Gdiplus::GraphicsPath strip_path;
+            add_round_rect(strip_path, thin * 0.5f, thin * 0.5f,
+                static_cast<float>(layout.strip_w) - thin, static_cast<float>(layout.strip_h) - thin,
+                static_cast<float>(px(10, dpi)));
+            Gdiplus::SolidBrush surface_fill(plus(palette.surface));
+            g.FillPath(&surface_fill, &strip_path);
+            Gdiplus::Pen strip_border(plus(palette.border), thin * (palette.high_contrast ? 1.5f : 1.0f));
+            g.DrawPath(&strip_border, &strip_path);
+            // Selected candidate pill.
+            for (const auto& item : layout.items) {
+                if (item.index != selected_index_) continue;
+                Gdiplus::GraphicsPath pill;
+                add_round_rect(pill, static_cast<float>(item.x), static_cast<float>(layout.item_y),
+                    static_cast<float>(item.width), static_cast<float>(layout.item_h),
+                    static_cast<float>(layout.item_radius));
+                Gdiplus::SolidBrush fill(plus(palette.accent));
+                g.FillPath(&fill, &pill);
+                if (palette.high_contrast) {
+                    Gdiplus::Pen outline(plus(palette.text), thin);
+                    g.DrawPath(&outline, &pill);
                 }
             }
-            if (layout.has_footer) {
-                const int after_rows = rows_top + static_cast<int>(rows_.count) * layout.row_h +
-                    (rows_.count > 1 ? static_cast<int>(rows_.count - 1) * layout.row_gap : 0);
-                const float y = static_cast<float>(after_rows + layout.footer_gap) + thin * 0.5f;
-                Gdiplus::Pen rule(plus(palette.divider), thin);
-                g.DrawLine(&rule, static_cast<float>(layout.pad_x), y, static_cast<float>(width - layout.pad_x), y);
+            if (layout.has_divider) {
+                Gdiplus::Pen divider(plus(palette.divider), thin);
+                g.DrawLine(&divider, static_cast<float>(layout.divider_x), static_cast<float>(layout.divider_top),
+                    static_cast<float>(layout.divider_x), static_cast<float>(layout.divider_top + layout.divider_h));
+            }
+            if (layout.show_chevron) {
+                Gdiplus::Pen divider(plus(palette.divider), thin);
+                const int top = layout.row_top + (layout.row_h - layout.divider_h) / 2;
+                g.DrawLine(&divider, static_cast<float>(layout.chevron_divider_x), static_cast<float>(top),
+                    static_cast<float>(layout.chevron_divider_x), static_cast<float>(top + layout.divider_h));
             }
         }
-        const int mode_x = layout.pad_x + px(4, dpi);
-        const int mode_top = layout.pad_top;
-        RECT mode_rect{mode_x, mode_top, width - px(8, dpi) - px(kInfoButtonSide, dpi) - px(6, dpi), mode_top + layout.header_h};
-        draw_text(mem, fonts.mode, palette.secondary, mode_rect, mode, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        for (std::size_t row = 0; row < rows_.count; ++row) {
-            const std::size_t index = rows_.first + row;
-            const std::wstring text = wide(shown_[index]);
-            const bool selected = index == selected_index_;
-            const int y = rows_top + static_cast<int>(row) * (layout.row_h + layout.row_gap);
-            RECT row_rect{layout.pad_x + layout.row_pad_x, y,
-                width - layout.pad_x - layout.row_pad_x, y + layout.row_h};
-            draw_text(mem, word_font(fonts, text, selected),
-                selected ? palette.accent_text : palette.text, row_rect, text,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        for (const auto& item : layout.items) {
+            const std::wstring text = wide(shown_[item.index]);
+            const bool selected = item.index == selected_index_;
+            HFONT font = item.roman ? (selected ? fonts.word_bold : fonts.word) : word_font(fonts, text, selected);
+            const COLORREF color = selected ? palette.accent_text : (item.roman ? palette.secondary : palette.text);
+            RECT item_rect{item.x, layout.item_y, item.x + item.width, layout.item_y + layout.item_h};
+            draw_text(mem, font, color, item_rect, text, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
-        if (layout.has_footer) {
-            const int after_rows = rows_top + static_cast<int>(rows_.count) * layout.row_h +
-                (rows_.count > 1 ? static_cast<int>(rows_.count - 1) * layout.row_gap : 0);
-            const int footer_top = after_rows + layout.footer_gap + layout.footer_rule + layout.footer_pad;
-            const int x0 = layout.pad_x + px(8, dpi);
-            std::wstring rest = more;
-            int x = x0;
-            if (rest.rfind(L"⌄ ", 0) == 0) {
-                rest = rest.substr(2);
-                RECT chev_rect{x0, footer_top, x0 + text_width(mem, fonts.symbol, L"⌄") + px(5, dpi), footer_top + layout.footer_line};
-                draw_text(mem, fonts.symbol, palette.secondary, chev_rect, L"⌄", DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-                x = x0 + text_width(mem, fonts.symbol, L"⌄") + px(5, dpi);
-            }
-            RECT footer_rect{x, footer_top, width - layout.pad_x - px(8, dpi), footer_top + layout.footer_line};
-            draw_text(mem, fonts.footer, palette.secondary, footer_rect, rest, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        if (layout.show_chevron) {
+            RECT chev_rect{layout.chevron_x, layout.row_top, layout.chevron_x + layout.chevron_w, layout.row_top + layout.row_h};
+            draw_text(mem, fonts.symbol, palette.secondary, chev_rect, layout.chevron_up ? L"⌃" : L"⌄",
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
         BitBlt(dc, 0, 0, width, height, mem, 0, 0, SRCCOPY);
         destroy_buffer(dc, mem, bitmap, old, width, height);
