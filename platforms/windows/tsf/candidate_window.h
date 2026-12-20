@@ -196,6 +196,9 @@ private:
         int divider_x = 0, divider_top = 0, divider_h = 0;
         bool show_chevron = false, chevron_up = false;
         int chevron_divider_x = 0, chevron_x = 0, chevron_w = 0;
+        bool show_count = false;
+        std::wstring count_text;
+        int count_x = 0, count_w = 0;
         std::vector<CompactItem> items;
     };
     struct HintLayout {
@@ -461,18 +464,18 @@ private:
         const std::vector<std::u16string>& choices, const CandidateRows& rows,
         std::size_t selected, bool stop, const std::wstring& more, int max_window_width) {
         CompactLayout out{};
-        out.pad_x = px(10, dpi);
-        out.pad_top = px(5, dpi);
-        out.pad_bottom = px(6, dpi);
-        out.item_pad_x = px(11, dpi);
-        out.item_radius = px(8, dpi);
-        out.item_gap = px(4, dpi);
-        out.chip_gap = px(8, dpi);
+        out.pad_x = px(8, dpi);
+        out.pad_top = px(4, dpi);
+        out.pad_bottom = px(4, dpi);
+        out.item_pad_x = px(9, dpi);
+        out.item_radius = px(7, dpi);
+        out.item_gap = px(3, dpi);
+        out.chip_gap = px(7, dpi);
         out.chip_size = px(kInfoButtonSide, dpi);
         const int word_line = std::max({line_height(dc, fonts.word), line_height(dc, fonts.word_bold),
             line_height(dc, fonts.word_dev), line_height(dc, fonts.word_dev_bold)});
-        out.row_h = std::max(px(40, dpi), word_line + px(18, dpi));
-        out.item_h = std::max(px(32, dpi), word_line + px(10, dpi));
+        out.row_h = std::max(px(36, dpi), word_line + px(14, dpi));
+        out.item_h = std::max(px(28, dpi), word_line + px(8, dpi));
         out.row_top = out.pad_top;
         out.item_y = out.row_top + (out.row_h - out.item_h) / 2;
 
@@ -489,11 +492,11 @@ private:
         for (std::size_t i = 0; i < children.size(); ++i) {
             if (i > 0) {
                 if (has_roman && i == 1) {
-                    const int margin = px(4, dpi);
+                    const int margin = px(3, dpi);
                     x += out.item_gap;
                     out.has_divider = true;
                     out.divider_x = x + margin;
-                    out.divider_h = std::max(px(20, dpi), line_height(dc, fonts.word));
+                    out.divider_h = std::max(px(18, dpi), line_height(dc, fonts.word));
                     out.divider_top = out.row_top + (out.row_h - out.divider_h) / 2;
                     x += std::max(1, px(1, dpi)) + 2 * margin + out.item_gap;
                 } else {
@@ -513,14 +516,23 @@ private:
             out.items.push_back(item);
             x += width;
         }
-        // The "N more / PgDn" indicator is an icon-only chevron at the right end of the strip.
+        // The "N more / PgDn" indicator lives at the right end of the strip: a compact
+        // "+N" count next to a vector chevron (no footer text).
         out.show_chevron = !stop && !more.empty();
         out.chevron_up = more.rfind(L"PgUp", 0) == 0;
+        out.show_count = !stop && rows.hidden > 0;
+        if (out.show_count) out.count_text = L"+" + std::to_wstring(rows.hidden);
         if (out.show_chevron) {
-            const int before = px(4, dpi);
+            const int before = px(3, dpi);
             out.chevron_divider_x = x + before;
-            out.chevron_x = out.chevron_divider_x + std::max(1, px(1, dpi)) + px(3, dpi);
-            out.chevron_w = px(22, dpi);
+            int rx = out.chevron_divider_x + std::max(1, px(1, dpi)) + px(3, dpi);
+            if (out.show_count) {
+                out.count_x = rx;
+                out.count_w = text_width(dc, fonts.footer, out.count_text);
+                rx += out.count_w + px(3, dpi);
+            }
+            out.chevron_x = rx;
+            out.chevron_w = px(18, dpi);
             x = out.chevron_x + out.chevron_w;
         }
         const int content_w = x + out.pad_x;
@@ -819,6 +831,11 @@ private:
             const COLORREF color = selected ? palette.accent_text : (item.roman ? palette.secondary : palette.text);
             RECT item_rect{item.x, layout.item_y, item.x + item.width, layout.item_y + layout.item_h};
             draw_text(mem, font, color, item_rect, text, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        }
+        if (layout.show_count) {
+            RECT count_rect{layout.count_x, layout.row_top, layout.count_x + layout.count_w, layout.row_top + layout.row_h};
+            draw_text(mem, fonts.footer, palette.secondary, count_rect, layout.count_text,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         }
         BitBlt(dc, 0, 0, width, height, mem, 0, 0, SRCCOPY);
         destroy_buffer(dc, mem, bitmap, old, width, height);
