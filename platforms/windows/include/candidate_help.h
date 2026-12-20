@@ -25,6 +25,7 @@ inline std::vector<ShortcutHint> shortcut_hints(bool stop) {
     return {
         ShortcutHint{{L"Space"}, L"Accept highlighted word"},
         ShortcutHint{{L"↑", L"↓"}, L"Choose suggestion"},
+        ShortcutHint{{L"Ctrl+1–9"}, L"Pick suggestion directly"},
         ShortcutHint{{L"Esc"}, L"Keep Roman"},
         ShortcutHint{{L"Ctrl+Shift+Space"}, L"English on/off"},
     };

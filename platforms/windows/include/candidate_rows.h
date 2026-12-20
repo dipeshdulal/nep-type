@@ -29,7 +29,7 @@ inline CandidateRows candidate_rows(std::size_t total, std::size_t selected, boo
 // The line under the rows: how to see more, or how to go back to fewer.
 inline std::wstring candidate_more_line(const CandidateRows& rows, bool expanded) {
     if (expanded) return rows.hidden ? L"PgUp: fewer  ·  ↓: " + std::to_wstring(rows.hidden) + L" more" : L"PgUp: fewer";
-    return rows.hidden ? L"⌄ " + std::to_wstring(rows.hidden) + L" more  ·  PgDn: show all" : L"";
+    return rows.hidden ? L"⌄ " + std::to_wstring(rows.hidden) + L" more · PgDn: show all" : L"";
 }
 
 // The suggestion index Ctrl+N (0-based n) picks, or `total` when that row is empty.

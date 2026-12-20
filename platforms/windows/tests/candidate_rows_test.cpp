@@ -12,7 +12,7 @@ int main() {
     expect(candidate_more_line(r, false).empty(), "no chevron when nothing is hidden");
     r = candidate_rows(7, 0, false);
     expect(r.first == 0 && r.count == 4 && r.hidden == 3, "collapsed shows four");
-    expect(candidate_more_line(r, false) == L"⌄ 3 more  ·  PgDn: show all", "chevron line counts hidden");
+    expect(candidate_more_line(r, false) == L"⌄ 3 more · PgDn: show all", "chevron line counts hidden");
     r = candidate_rows(7, 5, false);
     expect(r.first == 4 && r.count == 3, "selection beyond four pages forward");
     expect(candidate_for_row(r, 7, 0) == 4 && candidate_for_row(r, 7, 3) == 7, "Ctrl+N picks visible rows only");
