@@ -402,12 +402,28 @@ public:
                     intent = choose(index, pick_writes_space(state->text_follows), false); picked = true;
                     if (intent.kind == Kind::Block) return S_OK;
                 } else if (composing && !value.shortcut() && (key == VK_NEXT || key == VK_PRIOR)) {
-                    window_.expand(key == VK_NEXT);
+                    const bool expand = key == VK_NEXT;
+                    window_.expand(expand);
+                    if (!expand) {
+                        window_.arrange(state->adapter.candidates(), state->policy.selected());
+                        const auto visible = window_.visible_count();
+                        const auto total = state->adapter.candidates().size();
+                        for (std::size_t guard = 0; guard < total && state->policy.selected() >= visible; ++guard)
+                            state->policy.cycle(1);
+                    }
                     window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
                     consumed = true; return S_OK;
                 } else if (composing && !value.shortcut() &&
                            (key == VK_UP || key == VK_DOWN || key == VK_LEFT || key == VK_RIGHT)) {
-                    state->policy.cycle((key == VK_UP || key == VK_LEFT) ? -1 : 1);
+                    window_.arrange(state->adapter.candidates(), state->policy.selected());
+                    const auto visible = std::max<std::size_t>(1, window_.visible_count());
+                    const auto total = state->adapter.candidates().size();
+                    const int direction = (key == VK_UP || key == VK_LEFT) ? -1 : 1;
+                    // Arrow keys cycle the strip's visible page; hidden suggestions open with PgDn.
+                    for (std::size_t guard = 0; guard < total; ++guard) {
+                        state->policy.cycle(direction);
+                        if (state->policy.selected() < visible) break;
+                    }
                     window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
                     consumed = true; return S_OK;
                 } else if (composing && !value.shortcut() && key == VK_ESCAPE) {

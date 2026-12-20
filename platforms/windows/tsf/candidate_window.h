@@ -106,15 +106,15 @@ public:
     bool showing_mode() const { return window_ && notice_; }
     // Drop the fallback caret when focus leaves this context.
     void forget_caret() { have_caret_ = false; caret_context_ = nullptr; }
-    // The compact single row matches the Mac keyboard: up to 8 choices are visible,
-    // so a full Nepali list leaves at most a small +N remainder beside the info chip.
+    // The compact single row matches the Mac keyboard: six choices are visible in the
+    // collapsed strip (including the Roman original), and PgDn reveals up to nine.
     static CandidateRows compact_rows(std::size_t total, std::size_t selected, bool expanded) {
-        const std::size_t page = expanded ? kExpandedRows : 8;
+        (void)selected;
+        const std::size_t page = expanded ? kExpandedRows : 6;
         CandidateRows rows;
         if (total == 0) return rows;
-        if (selected >= total) selected = 0;
-        rows.first = (selected / page) * page;
-        rows.count = total - rows.first < page ? total - rows.first : page;
+        rows.first = 0;
+        rows.count = total < page ? total : page;
         rows.hidden = total - rows.count;
         return rows;
     }
@@ -123,13 +123,18 @@ public:
     void arrange(const std::vector<std::u16string>& choices, std::size_t selected) {
         // A new word starts collapsed; PgDn expands it for that word.
         if (choices != shown_) { shown_ = choices; expanded_ = false; }
-        selected_index_ = choices.empty() || selected >= choices.size() ? 0 : selected;
-        rows_ = compact_rows(choices.size(), selected, expanded_);
+        // The compact strip mirrors Mac's nine-choice ceiling (six visible + hidden count);
+        // Ctrl+1-9 only addresses nine anyway.
+        const std::size_t total = std::min<std::size_t>(choices.size(), 9);
+        selected_index_ = total == 0 || selected >= total ? 0 : selected;
+        rows_ = compact_rows(total, selected_index_, expanded_);
     }
-    // PgDn shows up to 9 choices for the current word; PgUp goes back to 8.
+    // PgDn shows up to 9 choices for the current word; PgUp goes back to 6.
     void expand(bool expanded) { expanded_ = expanded; }
     // The suggestion Ctrl+N (0-based) picks in what is on screen, or `total` for an empty row.
     std::size_t choice_for_row(std::size_t total, std::size_t n) const { return candidate_for_row(rows_, total, n); }
+    // How many suggestions the compact strip currently exposes for arrows and Ctrl+N.
+    std::size_t visible_count() const { return rows_.count; }
 private:
     static constexpr UINT_PTR kInfoButtonId = 1001;
     static constexpr UINT_PTR kHintTimerId = 1;
