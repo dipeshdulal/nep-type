@@ -146,13 +146,14 @@ private:
         COLORREF surface, border, divider, text, secondary, accent, accent_text;
         COLORREF key_bg, key_border, chip_hover, chip_hover_icon, chip_press, chip_press_icon;
         COLORREF icon, icon_active;
+        COLORREF number, number_selected;
         bool high_contrast = false;
     };
     struct FontSet {
         HFONT mode = nullptr, word = nullptr, word_bold = nullptr;
         HFONT word_dev = nullptr, word_dev_bold = nullptr;
         HFONT footer = nullptr, panel_title = nullptr, panel_mode = nullptr;
-        HFONT keycap = nullptr, hint = nullptr, symbol = nullptr;
+        HFONT keycap = nullptr, hint = nullptr, symbol = nullptr, number = nullptr;
         explicit FontSet(UINT dpi) {
             mode = make_font(ui_family(), 12, FW_SEMIBOLD, dpi);
             word = make_font(ui_family(), 15, FW_MEDIUM, dpi);
@@ -165,10 +166,11 @@ private:
             keycap = make_font(ui_family(), 11, FW_SEMIBOLD, dpi);
             hint = make_font(ui_family(), 12, FW_NORMAL, dpi);
             symbol = make_font(symbol_family(), 12, FW_SEMIBOLD, dpi);
+            number = make_font(ui_family(), 10, FW_NORMAL, dpi);
         }
         ~FontSet() {
             for (HFONT font : {mode, word, word_bold, word_dev, word_dev_bold, footer,
-                               panel_title, panel_mode, keycap, hint, symbol}) {
+                               panel_title, panel_mode, keycap, hint, symbol, number}) {
                 if (font) DeleteObject(font);
             }
         }
@@ -336,6 +338,8 @@ private:
             p.chip_press_icon = GetSysColor(COLOR_WINDOW);
             p.icon = GetSysColor(COLOR_WINDOWTEXT);
             p.icon_active = GetSysColor(COLOR_WINDOWTEXT);
+            p.number = p.text;
+            p.number_selected = p.accent_text;
             return p;
         }
         DWORD light = 1, size = sizeof(light);
@@ -358,6 +362,8 @@ private:
             p.chip_press_icon = RGB(255, 255, 255);
             p.icon = RGB(195, 197, 200);
             p.icon_active = RGB(255, 255, 255);
+            p.number = RGB(137, 139, 143);
+            p.number_selected = RGB(200, 230, 253);
         } else {
             p.surface = RGB(249, 249, 249);
             p.border = RGB(219, 220, 222);
@@ -374,6 +380,8 @@ private:
             p.chip_press_icon = RGB(26, 26, 26);
             p.icon = RGB(93, 97, 104);
             p.icon_active = RGB(26, 26, 26);
+            p.number = RGB(160, 163, 168);
+            p.number_selected = RGB(217, 232, 246);
         }
         return p;
     }
@@ -439,7 +447,7 @@ private:
     }
     static void style_compact_popup(HWND hwnd, const Palette& palette, UINT dpi, const CompactLayout& layout) {
         style_popup_dark(hwnd, palette);
-        const int radius = std::max(2, px(8, dpi));
+        const int radius = std::max(2, px(4, dpi));
         HRGN strip = CreateRoundRectRgn(0, 0, layout.strip_w + 1, layout.strip_h + 1, radius * 2, radius * 2);
         HRGN chip = CreateRoundRectRgn(layout.chip_x, layout.chip_y,
             layout.chip_x + layout.chip_cluster_w + 1, layout.chip_y + layout.chip_size + 1,
@@ -466,7 +474,7 @@ private:
         out.pad_top = px(3, dpi);
         out.pad_bottom = px(3, dpi);
         out.item_pad_x = px(7, dpi);
-        out.item_radius = px(6, dpi);
+        out.item_radius = px(3, dpi);
         out.item_gap = px(2, dpi);
         out.chip_gap = px(6, dpi);
         out.chip_size = px(kInfoButtonSide, dpi);
@@ -506,8 +514,8 @@ private:
             HFONT normal = roman ? fonts.word : word_font(fonts, text, false);
             HFONT bold = roman ? fonts.word_bold : word_font(fonts, text, true);
             const std::wstring number_text = std::to_wstring(children[i].number);
-            const int num_w = text_width(dc, fonts.footer, number_text);
-            const int num_gap = px(4, dpi);
+            const int num_w = text_width(dc, fonts.number, number_text);
+            const int num_gap = px(3, dpi);
             const int width = std::max(text_width(dc, normal, text), text_width(dc, bold, text))
                 + num_w + num_gap + 2 * out.item_pad_x;
             CompactItem item;
@@ -859,7 +867,7 @@ private:
             Gdiplus::GraphicsPath strip_path;
             add_round_rect(strip_path, thin * 0.5f, thin * 0.5f,
                 static_cast<float>(layout.strip_w) - thin, static_cast<float>(layout.strip_h) - thin,
-                static_cast<float>(px(8, dpi)));
+                static_cast<float>(px(4, dpi)));
             Gdiplus::SolidBrush surface_fill(plus(palette.surface));
             g.FillPath(&surface_fill, &strip_path);
             Gdiplus::Pen strip_border(plus(palette.border), thin * (palette.high_contrast ? 1.5f : 1.0f));
@@ -915,10 +923,10 @@ private:
             const bool selected = item.index == selected_index_;
             HFONT font = item.roman ? (selected ? fonts.word_bold : fonts.word) : word_font(fonts, text, selected);
             const COLORREF color = selected ? palette.accent_text : (item.roman ? palette.secondary : palette.text);
-            const COLORREF number_color = selected ? palette.accent_text : palette.secondary;
+            const COLORREF number_color = selected ? palette.number_selected : palette.number;
             RECT number_rect{item.num_x, layout.item_y, item.num_x + item.num_width, layout.item_y + layout.item_h};
-            draw_text(mem, fonts.footer, number_color, number_rect, std::to_wstring(item.number),
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            draw_text(mem, fonts.number, number_color, number_rect, std::to_wstring(item.number),
+                DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
             RECT item_rect{item.text_x, layout.item_y, item.x + item.width - layout.item_pad_x, layout.item_y + layout.item_h};
             draw_text(mem, font, color, item_rect, text, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
