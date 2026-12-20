@@ -10,28 +10,45 @@ enum SharedPanel {
     nonisolated(unsafe) private static var expanded = false
     /// Counts every show and hide, so a timed list never closes a newer one.
     nonisolated(unsafe) private static var generation = 0
-    /// `hidden` is how many suggestions the row leaves out; `expanded` shows them all in a grid.
+    /// `hidden` is how many suggestions the row leaves out; `expanded` shows them all in the row.
     /// `letters` are the letters typed. They lead the row and are not a choice, so the highlight starts after them.
     /// `hint` replaces the key names under the list, and `seconds` closes the list by itself.
     static func show(_ choices: [String], letters: String? = nil, selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "", hint: String? = nil, caret: NSRect = .zero, for seconds: Double? = nil) {
         DispatchQueue.main.async {
             generation &+= 1
             guard let panel = instance else { return }
-            if expanded != SharedPanel.expanded {
-                SharedPanel.expanded = expanded
-                panel.setPanelType(expanded ? kIMKScrollingGridCandidatePanel : kIMKSingleRowSteppingCandidatePanel)
-            }
+            SharedPanel.expanded = expanded
             let words = row(choices, letters: letters, expanded: expanded)
-            panel.setCandidateData(words)
-            panel.show(kIMKLocateCandidatesBelowHint)
-            if let selected, let index = choices.firstIndex(of: selected) { highlight(index + words.count - choices.count, of: words, in: panel) }
-            MainActor.assumeIsolated {
-                KeyHintStrip.shared.hide()
-                let candidateWindow = NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)) == "IMKUIPanel" }
-                let frame = KeyHintStrip.resolvedFrame(reported: panel.candidateFrame(), visible: candidateWindow?.frame, caret: caret)
-                ShortcutHints.shared.update(rowFrame: frame, mode: mode, stop: hint == KeyHintStrip.stopText,
-                                            hidden: hidden, expanded: expanded,
-                                            appearance: candidateWindow?.effectiveAppearance)
+            if expanded {
+                // Windows Option B shows all suggestions in one horizontal strip.
+                // The system single-row panel still pages through a narrower window,
+                // so the expanded state uses a matching custom strip.
+                panel.hide()
+                MainActor.assumeIsolated {
+                    KeyHintStrip.shared.hide()
+                    ExpandedCandidateRow.shared.show(choices: choices, letters: letters,
+                                                     selected: selected, caret: caret)
+                    let frame = ExpandedCandidateRow.shared.frame
+                    ShortcutHints.shared.update(rowFrame: frame, mode: mode, stop: hint == KeyHintStrip.stopText,
+                                                hidden: hidden, expanded: expanded,
+                                                appearance: NSApp.effectiveAppearance)
+                }
+            } else {
+                if panel.panelType() != kIMKSingleRowSteppingCandidatePanel {
+                    panel.setPanelType(kIMKSingleRowSteppingCandidatePanel)
+                }
+                panel.setCandidateData(words)
+                panel.show(kIMKLocateCandidatesBelowHint)
+                if let selected, let index = choices.firstIndex(of: selected) { highlight(index + words.count - choices.count, of: words, in: panel) }
+                MainActor.assumeIsolated {
+                    ExpandedCandidateRow.shared.hide()
+                    KeyHintStrip.shared.hide()
+                    let candidateWindow = NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)) == "IMKUIPanel" }
+                    let frame = KeyHintStrip.resolvedFrame(reported: panel.candidateFrame(), visible: candidateWindow?.frame, caret: caret)
+                    ShortcutHints.shared.update(rowFrame: frame, mode: mode, stop: hint == KeyHintStrip.stopText,
+                                                hidden: hidden, expanded: expanded,
+                                                appearance: candidateWindow?.effectiveAppearance)
+                }
             }
             guard let seconds else { return }
             let shown = generation
@@ -40,8 +57,7 @@ enum SharedPanel {
     }
     static let separator = "  │"
     /// What the panel lists: the letters typed and a bar, then the choices. Text that can only stay as typed
-    /// (a link, an email) is listed once. The grid has no letters: on macOS 26 its highlight
-    /// cannot be moved off the first entry, which must be a choice.
+    /// (a link, an email) is listed once. The custom expanded strip handles the full row itself.
     static func row(_ choices: [String], letters: String?, expanded: Bool) -> [String] {
         guard let letters, !expanded, choices != [letters] else { return choices }
         // The bar sets the letters apart from the words. It also keeps them different from the
@@ -67,6 +83,7 @@ enum SharedPanel {
             generation &+= 1
             instance?.hide()
             MainActor.assumeIsolated {
+                ExpandedCandidateRow.shared.hide()
                 KeyHintStrip.shared.hide()
                 ShortcutHints.hideIfNeeded()
             }
