@@ -793,6 +793,23 @@ private:
                 const int top = layout.row_top + (layout.row_h - layout.divider_h) / 2;
                 g.DrawLine(&divider, static_cast<float>(layout.chevron_divider_x), static_cast<float>(top),
                     static_cast<float>(layout.chevron_divider_x), static_cast<float>(top + layout.divider_h));
+                // Vector chevron: crisp at every DPI and never falls back to a letter-like glyph.
+                const float scale = unit(dpi);
+                const float cx = static_cast<float>(layout.chevron_x) + static_cast<float>(layout.chevron_w) * 0.5f;
+                const float cy = static_cast<float>(layout.row_top) + static_cast<float>(layout.row_h) * 0.5f;
+                const float half_w = 5.2f * scale;
+                const float half_h = 2.8f * scale;
+                Gdiplus::Pen chevron(plus(palette.secondary), 1.7f * scale);
+                chevron.SetStartCap(Gdiplus::LineCapRound);
+                chevron.SetEndCap(Gdiplus::LineCapRound);
+                chevron.SetLineJoin(Gdiplus::LineJoinRound);
+                if (layout.chevron_up) {
+                    g.DrawLine(&chevron, cx - half_w, cy + half_h, cx, cy - half_h);
+                    g.DrawLine(&chevron, cx, cy - half_h, cx + half_w, cy + half_h);
+                } else {
+                    g.DrawLine(&chevron, cx - half_w, cy - half_h, cx, cy + half_h);
+                    g.DrawLine(&chevron, cx, cy + half_h, cx + half_w, cy - half_h);
+                }
             }
         }
         for (const auto& item : layout.items) {
@@ -802,11 +819,6 @@ private:
             const COLORREF color = selected ? palette.accent_text : (item.roman ? palette.secondary : palette.text);
             RECT item_rect{item.x, layout.item_y, item.x + item.width, layout.item_y + layout.item_h};
             draw_text(mem, font, color, item_rect, text, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        }
-        if (layout.show_chevron) {
-            RECT chev_rect{layout.chevron_x, layout.row_top, layout.chevron_x + layout.chevron_w, layout.row_top + layout.row_h};
-            draw_text(mem, fonts.symbol, palette.secondary, chev_rect, layout.chevron_up ? L"⌃" : L"⌄",
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
         BitBlt(dc, 0, 0, width, height, mem, 0, 0, SRCCOPY);
         destroy_buffer(dc, mem, bitmap, old, width, height);
