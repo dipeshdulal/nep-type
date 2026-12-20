@@ -1469,15 +1469,16 @@ class NepTypeInputController: IMKInputController {
             refresh(sender); return true
         }
         if event.keyCode == 125, session.isComposing {
-            if !showsAllCandidates { showsAllVertical = false }
-            showsAllCandidates = true
+            if showsAllCandidates {
+                cycleVisibleCandidate(1)
+            } else {
+                showsAllVertical = false
+                showsAllCandidates = true
+            }
             refresh(sender); return true
         }
         if event.keyCode == 126, session.isComposing, showsAllCandidates {
-            showsAllCandidates = false
-            showsAllVertical = false
-            // The word in the text must stay one the row can show.
-            if !visibleCandidates().contains(session.markedText) { _ = unpick() }
+            cycleVisibleCandidate(-1)
             refresh(sender); return true
         }
         if event.keyCode == 121, session.isComposing, showsAllCandidates {
@@ -1485,7 +1486,13 @@ class NepTypeInputController: IMKInputController {
             refresh(sender); return true
         }
         if event.keyCode == 116, session.isComposing, showsAllCandidates {
-            showsAllVertical = false
+            if showsAllVertical {
+                showsAllVertical = false
+            } else {
+                showsAllCandidates = false
+                // The word in the text must stay one the row can show.
+                if !visibleCandidates().contains(session.markedText) { _ = unpick() }
+            }
             refresh(sender); return true
         }
         if [123, 124, 125, 126, 115, 119].contains(event.keyCode) {

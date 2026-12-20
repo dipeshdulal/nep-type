@@ -38,6 +38,7 @@ final class VerticalCandidatePanel {
     private var visibleRows: [String] = []
     private var selectedIndex = 0
     private var hiddenCount = 0
+    private var rowOffset = 0
     private var isShowingAll = false
     private var currentMode = ""
     private var currentChoices: [String] = []
@@ -127,8 +128,9 @@ final class VerticalCandidatePanel {
             infoButton.frame = NSRect(x: panelSize.width - 6 - buttonSide,
                                       y: panelSize.height - topPad - headerHeight + (headerHeight - buttonSide) / 2,
                                       width: buttonSide, height: buttonSide)
-            panelView.configure(rows: visibleRows, selectedIndex: selectedIndex,
+            panelView.configure(rows: visibleRows, selectedIndex: selectedIndex - rowOffset,
                                 hiddenCount: hiddenCount, showAll: isShowingAll,
+                                totalRowCount: allRows.count, rowOffset: rowOffset,
                                 mode: currentMode, width: panelSize.width,
                                 topPad: topPad, headerHeight: headerHeight,
                                 rowHeight: rowHeight, rowGap: rowGap,
@@ -184,10 +186,16 @@ final class VerticalCandidatePanel {
             index = 1
         }
         selectedIndex = index
-        let shouldShowAll = showAll || index >= maxVisibleRows
-        isShowingAll = shouldShowAll
-        visibleRows = shouldShowAll ? rows : Array(rows.prefix(maxVisibleRows))
-        hiddenCount = rows.count - visibleRows.count
+        isShowingAll = showAll
+        if showAll || rows.count <= maxVisibleRows {
+            rowOffset = 0
+            visibleRows = rows
+        } else {
+            let maxOffset = max(0, rows.count - maxVisibleRows)
+            rowOffset = min(max(0, index - maxVisibleRows + 1), maxOffset)
+            visibleRows = Array(rows[rowOffset..<(rowOffset + maxVisibleRows)])
+        }
+        hiddenCount = max(0, rows.count - maxVisibleRows)
     }
 
     private func panelHeight() -> CGFloat {
@@ -220,7 +228,8 @@ final class VerticalCandidatePanel {
     private func shortcutRows() -> [VerticalShortcutRow] {
         [
             VerticalShortcutRow(keys: ["Space", "Return"], text: "Pick highlighted word"),
-            VerticalShortcutRow(keys: ["Tab", "⇧Tab"], text: "Next / previous word"),
+            VerticalShortcutRow(keys: ["↑", "↓"], text: "Choose suggestion"),
+            VerticalShortcutRow(keys: ["Tab", "⇧Tab"], text: "Next / previous suggestion"),
             VerticalShortcutRow(keys: ["PgDn", "PgUp"], text: isShowingAll ? "Show fewer" : "Show all"),
             VerticalShortcutRow(keys: ["Esc"], text: "Keep Roman letters"),
         ]
@@ -258,6 +267,8 @@ private final class VerticalPanelView: NSView {
     private var selectedIndex = 0
     private var hiddenCount = 0
     private var showAll = false
+    private var totalRowCount = 0
+    private var rowOffset = 0
     private var mode = ""
     private var panelWidth: CGFloat = 184
     private var topPad: CGFloat = 6
@@ -276,6 +287,7 @@ private final class VerticalPanelView: NSView {
     override var isFlipped: Bool { true }
 
     func configure(rows: [String], selectedIndex: Int, hiddenCount: Int, showAll: Bool,
+                   totalRowCount: Int, rowOffset: Int,
                    mode: String, width: CGFloat, topPad: CGFloat, headerHeight: CGFloat,
                    rowHeight: CGFloat, rowGap: CGFloat, footerGap: CGFloat,
                    footerHeight: CGFloat, bottomPad: CGFloat) {
@@ -283,6 +295,8 @@ private final class VerticalPanelView: NSView {
         self.selectedIndex = selectedIndex
         self.hiddenCount = hiddenCount
         self.showAll = showAll
+        self.totalRowCount = totalRowCount
+        self.rowOffset = rowOffset
         self.mode = mode
         self.panelWidth = width
         self.topPad = topPad
@@ -311,7 +325,8 @@ private final class VerticalPanelView: NSView {
 
         var y = topPad + headerHeight
         for (index, candidate) in rows.enumerated() {
-            let rect = NSRect(x: 6, y: y, width: panelWidth - 12, height: rowHeight)
+            let scrollbarInset: CGFloat = (!showAll && totalRowCount > rows.count) ? 12 : 6
+            let rect = NSRect(x: 6, y: y, width: panelWidth - 6 - scrollbarInset, height: rowHeight)
             let selected = index == selectedIndex
             if selected {
                 NSColor.controlAccentColor.setFill()
@@ -338,6 +353,7 @@ private final class VerticalPanelView: NSView {
             }
         }
 
+        drawScrollbar(rowsTop: topPad + headerHeight, rowsBottom: y)
         let footerOn = hiddenCount > 0 || (showAll && rows.count > 4)
         guard footerOn else { return }
         let footerTop = y + footerGap
@@ -357,6 +373,20 @@ private final class VerticalPanelView: NSView {
         let footerSize = footer.size(withAttributes: footerAttrs)
         footer.draw(at: NSPoint(x: 11, y: footerTop + (footerHeight - footerSize.height) / 2),
                     withAttributes: footerAttrs)
+    }
+
+    private func drawScrollbar(rowsTop: CGFloat, rowsBottom: CGFloat) {
+        guard !showAll, totalRowCount > rows.count, rows.count > 0 else { return }
+        let trackHeight = max(1, rowsBottom - rowsTop - 4)
+        let visible = CGFloat(rows.count)
+        let total = CGFloat(totalRowCount)
+        let thumbHeight = max(22, trackHeight * visible / total)
+        let scrollable = total - visible
+        let progress = scrollable > 0 ? CGFloat(rowOffset) / scrollable : 0
+        let thumbY = rowsTop + 2 + (trackHeight - thumbHeight) * progress
+        let thumbRect = NSRect(x: panelWidth - 8, y: thumbY, width: 4, height: thumbHeight)
+        NSColor.labelColor.withAlphaComponent(0.34).setFill()
+        NSBezierPath(roundedRect: thumbRect, xRadius: 2, yRadius: 2).fill()
     }
 }
 
