@@ -17,36 +17,30 @@ namespace neptype::tsf {
 // press it. The box keeps its NepTypeCandidateBox class and title for tests/callers.
 class CandidateWindow {
 public:
-    ~CandidateWindow() { hide(); }
-    void hide() {
-        hide_hint();
-        if (panel_) { DestroyWindow(panel_); panel_ = nullptr; }
-        if (window_) { DestroyWindow(window_); window_ = nullptr; }
-        button_ = nullptr; button_original_ = nullptr;
-        button_pressed_ = false; button_hover_ = false;
-        notice_ = false; hint_visible_ = false;
-    }
+    ~CandidateWindow() { hide_impl(false); }
+    void hide() { hide_impl(true); }
     void show(ITfContext* context, TfEditCookie cookie,
               const std::vector<std::u16string>& choices, std::size_t selected, int mode,
               bool stop = false) {
-        if (choices.empty()) { hide(); return; }
+        if (choices.empty()) { hide_now(); return; }
         arrange(choices, selected);
         const std::wstring more = candidate_more_line(rows_, expanded_);
         RECT caret{};
         const auto placement = caret_rect(context, cookie, caret);
-        if (placement == CaretResult::Clipped) { hide(); return; }
+        if (placement == CaretResult::Clipped) { hide_now(); return; }
         if (placement == CaretResult::Unavailable) {
             // Chromium's TSF view can briefly report TF_E_NOLAYOUT while a key is
             // being composed. Keep the box at the last valid caret for this context
             // instead of making the suggestions flicker away.
-            if (!have_caret_ || caret_context_ != context) { hide(); return; }
+            if (!have_caret_ || caret_context_ != context) { hide_now(); return; }
             caret = last_caret_;
         } else {
             last_caret_ = caret;
             caret_context_ = context;
             have_caret_ = true;
         }
-        hide();
+        const bool was_visible = window_ && !notice_ && IsWindowVisible(window_);
+        hide_now();
         if (!ensure_box_class()) return;
         mode_ = mode;
         stop_ = stop;
@@ -72,24 +66,26 @@ public:
         SetWindowLongPtrW(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         style_compact_popup(window_, palette, box_dpi_, layout);
         const int button_side = layout.chip_size;
+        const int button_w = layout.chip_cluster_w;
         button_ = CreateWindowExW(0, L"BUTTON", L"Shortcut hints",
             WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
-            layout.chip_x, layout.chip_y, button_side, button_side, window_,
+            layout.chip_x, layout.chip_y, button_w, button_side, window_,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(kInfoButtonId)), module, nullptr);
         if (button_) {
-            HRGN circle = CreateEllipticRgn(0, 0, button_side + 1, button_side + 1);
-            if (circle) SetWindowRgn(button_, circle, TRUE);
+            HRGN capsule = CreateRoundRectRgn(0, 0, button_w + 1, button_side + 1, button_side, button_side);
+            if (capsule) SetWindowRgn(button_, capsule, TRUE);
             button_original_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
                 button_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&CandidateWindow::button_proc)));
             SetWindowLongPtrW(button_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         }
-        ShowWindow(window_, SW_SHOWNOACTIVATE);
+        if (was_visible) ShowWindow(window_, SW_SHOWNOACTIVATE);
+        else if (!AnimateWindow(window_, 110, AW_BLEND)) ShowWindow(window_, SW_SHOWNOACTIVATE);
     }
     // A one-line note by the caret naming the new mode after Ctrl+Shift+Space. It hides
     // itself after 2 seconds, or with the next key. Its text is read by Narrator as a
     // live region (EVENT_OBJECT_LIVEREGIONCHANGED needs no focus).
     void show_mode(ITfContext* context, TfEditCookie cookie, int mode) {
-        hide();
+        hide_now();
         RECT caret{};
         if (caret_rect(context, cookie, caret) != CaretResult::Ok) return;
         const std::wstring text = mode_notice(mode);
@@ -191,7 +187,7 @@ private:
         int pad_x = 0, pad_top = 0, pad_bottom = 0;
         int row_top = 0, row_h = 0;
         int item_h = 0, item_y = 0, item_gap = 0, item_pad_x = 0, item_radius = 0;
-        int chip_x = 0, chip_y = 0, chip_size = 0, chip_gap = 0;
+        int chip_x = 0, chip_y = 0, chip_size = 0, chip_gap = 0, chip_cluster_w = 0;
         bool has_divider = false;
         int divider_x = 0, divider_top = 0, divider_h = 0;
         bool show_chevron = false, chevron_up = false;
@@ -444,8 +440,9 @@ private:
         style_popup_dark(hwnd, palette);
         const int radius = std::max(2, px(10, dpi));
         HRGN strip = CreateRoundRectRgn(0, 0, layout.strip_w + 1, layout.strip_h + 1, radius * 2, radius * 2);
-        HRGN chip = CreateEllipticRgn(layout.chip_x, layout.chip_y,
-            layout.chip_x + layout.chip_size + 1, layout.chip_y + layout.chip_size + 1);
+        HRGN chip = CreateRoundRectRgn(layout.chip_x, layout.chip_y,
+            layout.chip_x + layout.chip_cluster_w + 1, layout.chip_y + layout.chip_size + 1,
+            layout.chip_size, layout.chip_size);
         if (!strip || !chip) {
             if (strip) DeleteObject(strip);
             if (chip) DeleteObject(chip);
@@ -464,18 +461,18 @@ private:
         const std::vector<std::u16string>& choices, const CandidateRows& rows,
         std::size_t selected, bool stop, const std::wstring& more, int max_window_width) {
         CompactLayout out{};
-        out.pad_x = px(8, dpi);
-        out.pad_top = px(4, dpi);
-        out.pad_bottom = px(4, dpi);
-        out.item_pad_x = px(9, dpi);
-        out.item_radius = px(7, dpi);
-        out.item_gap = px(3, dpi);
-        out.chip_gap = px(7, dpi);
+        out.pad_x = px(6, dpi);
+        out.pad_top = px(3, dpi);
+        out.pad_bottom = px(3, dpi);
+        out.item_pad_x = px(7, dpi);
+        out.item_radius = px(6, dpi);
+        out.item_gap = px(2, dpi);
+        out.chip_gap = px(6, dpi);
         out.chip_size = px(kInfoButtonSide, dpi);
         const int word_line = std::max({line_height(dc, fonts.word), line_height(dc, fonts.word_bold),
             line_height(dc, fonts.word_dev), line_height(dc, fonts.word_dev_bold)});
-        out.row_h = std::max(px(36, dpi), word_line + px(14, dpi));
-        out.item_h = std::max(px(28, dpi), word_line + px(8, dpi));
+        out.row_h = std::max(px(32, dpi), word_line + px(10, dpi));
+        out.item_h = std::max(px(26, dpi), word_line + px(6, dpi));
         out.row_top = out.pad_top;
         out.item_y = out.row_top + (out.row_h - out.item_h) / 2;
 
@@ -492,11 +489,11 @@ private:
         for (std::size_t i = 0; i < children.size(); ++i) {
             if (i > 0) {
                 if (has_roman && i == 1) {
-                    const int margin = px(3, dpi);
+                    const int margin = px(2, dpi);
                     x += out.item_gap;
                     out.has_divider = true;
                     out.divider_x = x + margin;
-                    out.divider_h = std::max(px(18, dpi), line_height(dc, fonts.word));
+                    out.divider_h = std::max(px(16, dpi), line_height(dc, fonts.word));
                     out.divider_top = out.row_top + (out.row_h - out.divider_h) / 2;
                     x += std::max(1, px(1, dpi)) + 2 * margin + out.item_gap;
                 } else {
@@ -516,33 +513,33 @@ private:
             out.items.push_back(item);
             x += width;
         }
-        // The "N more / PgDn" indicator lives at the right end of the strip: a compact
-        // "+N" count next to a vector chevron (no footer text).
+        // Right end of the strip carries the same stacked up/down chevrons as the Mac row.
         out.show_chevron = !stop && !more.empty();
         out.chevron_up = more.rfind(L"PgUp", 0) == 0;
-        out.show_count = !stop && rows.hidden > 0;
-        if (out.show_count) out.count_text = L"+" + std::to_wstring(rows.hidden);
         if (out.show_chevron) {
-            const int before = px(3, dpi);
+            const int before = px(2, dpi);
             out.chevron_divider_x = x + before;
-            int rx = out.chevron_divider_x + std::max(1, px(1, dpi)) + px(3, dpi);
-            if (out.show_count) {
-                out.count_x = rx;
-                out.count_w = text_width(dc, fonts.footer, out.count_text);
-                rx += out.count_w + px(3, dpi);
-            }
-            out.chevron_x = rx;
+            out.chevron_x = out.chevron_divider_x + std::max(1, px(1, dpi)) + px(2, dpi);
             out.chevron_w = px(18, dpi);
             x = out.chevron_x + out.chevron_w;
         }
         const int content_w = x + out.pad_x;
+        // The compact "+N" count lives inside the info chip's capsule, beside the ⓘ glyph.
+        out.show_count = !stop && rows.hidden > 0;
+        if (out.show_count) {
+            out.count_text = L"+" + std::to_wstring(rows.hidden);
+            out.count_w = text_width(dc, fonts.footer, out.count_text);
+        }
+        const int count_extra = out.show_count ? px(8, dpi) + out.count_w + px(3, dpi) : 0;
+        const int chip_cluster = out.chip_size + count_extra;
         const int desired = std::max(px(120, dpi), content_w);
-        const int max_strip = std::max(px(80, dpi), max_window_width - out.chip_gap - out.chip_size);
+        const int max_strip = std::max(px(80, dpi), max_window_width - out.chip_gap - chip_cluster);
         out.strip_w = std::min(desired, max_strip);
         out.strip_h = out.pad_top + out.row_h + out.pad_bottom;
         out.chip_x = out.strip_w + out.chip_gap;
         out.chip_y = out.pad_top + (out.row_h - out.chip_size) / 2;
-        out.window_w = std::max(1, out.chip_x + out.chip_size);
+        out.chip_cluster_w = chip_cluster;
+        out.window_w = std::max(1, out.chip_x + out.chip_cluster_w);
         out.window_h = std::max(1, out.strip_h);
         return out;
     }
@@ -604,6 +601,27 @@ private:
         return layout;
     }
 
+    static bool fade_in(HWND hwnd, UINT ms) {
+        return hwnd && AnimateWindow(hwnd, ms, AW_BLEND);
+    }
+    static void fade_out(HWND hwnd, UINT ms) {
+        if (!hwnd || !IsWindowVisible(hwnd)) return;
+        if (!AnimateWindow(hwnd, ms, AW_HIDE | AW_BLEND)) ShowWindow(hwnd, SW_HIDE);
+    }
+    void hide_now() { hide_impl(false); }
+    void hide_impl(bool animate) {
+        hide_hint(animate);
+        if (window_ && IsWindowVisible(window_)) {
+            if (animate && !notice_) fade_out(window_, 90);
+            else ShowWindow(window_, SW_HIDE);
+        }
+        if (panel_) { DestroyWindow(panel_); panel_ = nullptr; }
+        if (window_) { DestroyWindow(window_); window_ = nullptr; }
+        button_ = nullptr; button_original_ = nullptr;
+        button_pressed_ = false; button_hover_ = false;
+        notice_ = false; hint_visible_ = false;
+    }
+
     void show_hint() {
         if (!window_) return;
         const auto rows = shortcut_hints(stop_);
@@ -638,21 +656,30 @@ private:
             SetWindowLongPtrW(panel_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
             style_popup(panel_, palette, hint_dpi_, width, height);
         }
-        SetWindowPos(panel_, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        const bool was_visible = IsWindowVisible(panel_) != FALSE;
+        SetWindowPos(panel_, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | (was_visible ? SWP_SHOWWINDOW : 0));
         SetTimer(panel_, kHintTimerId, kHintTimeoutMs, nullptr);
         hint_visible_ = true;
         InvalidateRect(panel_, nullptr, TRUE);
-        UpdateWindow(panel_);
+        if (!was_visible) {
+            if (!fade_in(panel_, 110)) ShowWindow(panel_, SW_SHOWNOACTIVATE);
+            UpdateWindow(panel_);
+        } else {
+            UpdateWindow(panel_);
+        }
     }
-    void hide_hint() {
+    void hide_hint(bool animate = true) {
         if (panel_) {
             KillTimer(panel_, kHintTimerId);
-            if (IsWindowVisible(panel_)) ShowWindow(panel_, SW_HIDE);
+            if (IsWindowVisible(panel_)) {
+                if (animate) fade_out(panel_, 90);
+                else ShowWindow(panel_, SW_HIDE);
+            }
         }
         hint_visible_ = false;
     }
     void toggle_hint() {
-        if (hint_visible_ && panel_ && IsWindowVisible(panel_)) hide_hint();
+        if (hint_visible_ && panel_ && IsWindowVisible(panel_)) hide_hint(true);
         else show_hint();
     }
     static bool cursor_in_window(HWND hwnd) {
@@ -721,20 +748,26 @@ private:
         HBRUSH bg = CreateSolidBrush(fill);
         FillRect(dc, &rc, bg);
         DeleteObject(bg);
-        gdiplus();
-        const float side = static_cast<float>(std::max<LONG>(1, rc.right - rc.left));
+        const float width = static_cast<float>(std::max<LONG>(1, rc.right - rc.left));
+        const float height = static_cast<float>(std::max<LONG>(1, rc.bottom - rc.top));
         const float left = static_cast<float>(rc.left);
         const float top = static_cast<float>(rc.top);
         const float scale = unit(dpi);
-        const float cx = left + side * 0.5f;
-        const float cy = top + side * 0.5f;
         const float thin = std::max(1.0f, scale) * (palette.high_contrast ? 1.5f : 1.0f);
+        const float chip_side = static_cast<float>(px(kInfoButtonSide, dpi));
+        const float cx = left + width - chip_side * 0.5f;
+        const float cy = top + height * 0.5f;
+        const bool show_count = !stop_ && rows_.hidden > 0;
+        gdiplus();
         {
             Gdiplus::Graphics g(dc);
             g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
             g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+            Gdiplus::GraphicsPath capsule;
+            add_round_rect(capsule, left + thin * 0.5f, top + thin * 0.5f, width - thin, height - thin,
+                std::max(0.0f, (height - thin) * 0.5f));
             Gdiplus::Pen border(plus(palette.border), thin);
-            g.DrawEllipse(&border, left + thin * 0.5f, top + thin * 0.5f, side - thin, side - thin);
+            g.DrawPath(&border, &capsule);
             const COLORREF glyph = button_pressed_ ? palette.chip_press_icon
                 : (button_hover_ ? palette.chip_hover_icon : palette.icon);
             Gdiplus::Pen ring(plus(glyph), 1.35f * scale);
@@ -747,6 +780,17 @@ private:
             stem.SetStartCap(Gdiplus::LineCapRound);
             stem.SetEndCap(Gdiplus::LineCapRound);
             g.DrawLine(&stem, cx, cy - 0.85f * scale, cx, cy + 4.15f * scale);
+        }
+        if (show_count) {
+            HFONT font = make_font(ui_family(), 12, FW_MEDIUM, dpi);
+            if (font) {
+                const std::wstring count_text = L"+" + std::to_wstring(rows_.hidden);
+                RECT count_rect{rc.left + px(8, dpi), rc.top,
+                    static_cast<LONG>(left + width - chip_side), rc.bottom};
+                draw_text(dc, font, palette.secondary, count_rect, count_text,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                DeleteObject(font);
+            }
         }
     }
 
@@ -805,23 +849,26 @@ private:
                 const int top = layout.row_top + (layout.row_h - layout.divider_h) / 2;
                 g.DrawLine(&divider, static_cast<float>(layout.chevron_divider_x), static_cast<float>(top),
                     static_cast<float>(layout.chevron_divider_x), static_cast<float>(top + layout.divider_h));
-                // Vector chevron: crisp at every DPI and never falls back to a letter-like glyph.
+                // Stacked up/down vector chevrons like the Mac candidate strip.
                 const float scale = unit(dpi);
                 const float cx = static_cast<float>(layout.chevron_x) + static_cast<float>(layout.chevron_w) * 0.5f;
                 const float cy = static_cast<float>(layout.row_top) + static_cast<float>(layout.row_h) * 0.5f;
-                const float half_w = 5.2f * scale;
-                const float half_h = 2.8f * scale;
-                Gdiplus::Pen chevron(plus(palette.secondary), 1.7f * scale);
-                chevron.SetStartCap(Gdiplus::LineCapRound);
-                chevron.SetEndCap(Gdiplus::LineCapRound);
-                chevron.SetLineJoin(Gdiplus::LineJoinRound);
-                if (layout.chevron_up) {
-                    g.DrawLine(&chevron, cx - half_w, cy + half_h, cx, cy - half_h);
-                    g.DrawLine(&chevron, cx, cy - half_h, cx + half_w, cy + half_h);
-                } else {
-                    g.DrawLine(&chevron, cx - half_w, cy - half_h, cx, cy + half_h);
-                    g.DrawLine(&chevron, cx, cy + half_h, cx + half_w, cy - half_h);
+                const float half_w = 4.3f * scale;
+                const float half_h = 2.1f * scale;
+                const float spread = 5.0f * scale;
+                const float active_width = 1.6f * scale;
+                const float dim_width = 1.3f * scale;
+                Gdiplus::Pen up(plus(layout.chevron_up ? palette.secondary : palette.divider), layout.chevron_up ? active_width : dim_width);
+                Gdiplus::Pen down(plus(layout.chevron_up ? palette.divider : palette.secondary), layout.chevron_up ? dim_width : active_width);
+                for (Gdiplus::Pen* pen : {&up, &down}) {
+                    pen->SetStartCap(Gdiplus::LineCapRound);
+                    pen->SetEndCap(Gdiplus::LineCapRound);
+                    pen->SetLineJoin(Gdiplus::LineJoinRound);
                 }
+                g.DrawLine(&up, cx - half_w, cy - spread + half_h, cx, cy - spread - half_h);
+                g.DrawLine(&up, cx, cy - spread - half_h, cx + half_w, cy - spread + half_h);
+                g.DrawLine(&down, cx - half_w, cy + spread - half_h, cx, cy + spread + half_h);
+                g.DrawLine(&down, cx, cy + spread + half_h, cx + half_w, cy + spread - half_h);
             }
         }
         for (const auto& item : layout.items) {
@@ -831,11 +878,6 @@ private:
             const COLORREF color = selected ? palette.accent_text : (item.roman ? palette.secondary : palette.text);
             RECT item_rect{item.x, layout.item_y, item.x + item.width, layout.item_y + layout.item_h};
             draw_text(mem, font, color, item_rect, text, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        }
-        if (layout.show_count) {
-            RECT count_rect{layout.count_x, layout.row_top, layout.count_x + layout.count_w, layout.row_top + layout.row_h};
-            draw_text(mem, fonts.footer, palette.secondary, count_rect, layout.count_text,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         }
         BitBlt(dc, 0, 0, width, height, mem, 0, 0, SRCCOPY);
         destroy_buffer(dc, mem, bitmap, old, width, height);
@@ -919,7 +961,7 @@ private:
         auto* self = reinterpret_cast<CandidateWindow*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
         if (message == WM_TIMER && first == kHintTimerId) {
             KillTimer(hwnd, kHintTimerId);
-            ShowWindow(hwnd, SW_HIDE);
+            fade_out(hwnd, 90);
             if (self) self->hint_visible_ = false;
             return 0;
         }
