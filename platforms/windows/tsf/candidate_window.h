@@ -106,15 +106,27 @@ public:
     bool showing_mode() const { return window_ && notice_; }
     // Drop the fallback caret when focus leaves this context.
     void forget_caret() { have_caret_ = false; caret_context_ = nullptr; }
+    // The compact single row matches the Mac keyboard: up to 8 choices are visible,
+    // so a full Nepali list leaves at most a small +N remainder beside the info chip.
+    static CandidateRows compact_rows(std::size_t total, std::size_t selected, bool expanded) {
+        const std::size_t page = expanded ? kExpandedRows : 8;
+        CandidateRows rows;
+        if (total == 0) return rows;
+        if (selected >= total) selected = 0;
+        rows.first = (selected / page) * page;
+        rows.count = total - rows.first < page ? total - rows.first : page;
+        rows.hidden = total - rows.count;
+        return rows;
+    }
     // Lays out the rows for these choices without drawing them, so Ctrl+N picks what the
     // window is about to show when a key comes before it.
     void arrange(const std::vector<std::u16string>& choices, std::size_t selected) {
         // A new word starts collapsed; PgDn expands it for that word.
         if (choices != shown_) { shown_ = choices; expanded_ = false; }
         selected_index_ = choices.empty() || selected >= choices.size() ? 0 : selected;
-        rows_ = candidate_rows(choices.size(), selected, expanded_);
+        rows_ = compact_rows(choices.size(), selected, expanded_);
     }
-    // PgDn shows up to 9 rows for the current word; PgUp goes back to 4.
+    // PgDn shows up to 9 choices for the current word; PgUp goes back to 8.
     void expand(bool expanded) { expanded_ = expanded; }
     // The suggestion Ctrl+N (0-based) picks in what is on screen, or `total` for an empty row.
     std::size_t choice_for_row(std::size_t total, std::size_t n) const { return candidate_for_row(rows_, total, n); }
@@ -297,7 +309,7 @@ private:
         for (const wchar_t ch : text) if (ch >= 0x0900 && ch <= 0x097F) return true;
         return false;
     }
-    static bool is_arrow(const std::wstring& key) { return key == L"↑" || key == L"↓"; }
+    static bool is_arrow(const std::wstring& key) { return key == L"↑" || key == L"↓" || key == L"←" || key == L"→"; }
     static HFONT word_font(const FontSet& fonts, const std::wstring& text, bool selected) {
         if (uses_devanagari(text)) return selected ? fonts.word_dev_bold : fonts.word_dev;
         return selected ? fonts.word_bold : fonts.word;
@@ -471,8 +483,8 @@ private:
         std::size_t selected, bool stop, const std::wstring& more, int max_window_width) {
         CompactLayout out{};
         out.pad_x = px(6, dpi);
-        out.pad_top = px(3, dpi);
-        out.pad_bottom = px(3, dpi);
+        out.pad_top = px(2, dpi);
+        out.pad_bottom = px(2, dpi);
         out.item_pad_x = px(7, dpi);
         out.item_radius = px(3, dpi);
         out.item_gap = px(2, dpi);
@@ -480,8 +492,8 @@ private:
         out.chip_size = px(kInfoButtonSide, dpi);
         const int word_line = std::max({line_height(dc, fonts.word), line_height(dc, fonts.word_bold),
             line_height(dc, fonts.word_dev), line_height(dc, fonts.word_dev_bold)});
-        out.row_h = std::max(px(32, dpi), word_line + px(10, dpi));
-        out.item_h = std::max(px(26, dpi), word_line + px(6, dpi));
+        out.row_h = std::max(px(28, dpi), word_line + px(8, dpi));
+        out.item_h = std::max(px(24, dpi), word_line + px(4, dpi));
         out.row_top = out.pad_top;
         out.item_y = out.row_top + (out.row_h - out.item_h) / 2;
 

@@ -18,13 +18,13 @@ constexpr const wchar_t* kShortcutPanelTitle = L"Shortcut keys";
 inline std::vector<ShortcutHint> shortcut_hints(bool stop) {
     if (stop) {
         return {
-            ShortcutHint{{L"↑", L"↓"}, L"Choose । or ."},
+            ShortcutHint{{L"←", L"→"}, L"Choose । or ."},
             ShortcutHint{{L"Esc"}, L"Close"},
         };
     }
     return {
         ShortcutHint{{L"Space"}, L"Accept highlighted word"},
-        ShortcutHint{{L"↑", L"↓"}, L"Choose suggestion"},
+        ShortcutHint{{L"←", L"→"}, L"Choose suggestion"},
         ShortcutHint{{L"Ctrl+1–9"}, L"Pick suggestion directly"},
         ShortcutHint{{L"Esc"}, L"Keep Roman"},
         ShortcutHint{{L"Ctrl+Shift+Space"}, L"English on/off"},

@@ -307,7 +307,8 @@ public:
                     // Any key but the ones that choose closes । and . and does what it always does.
                     const auto stop = *state->stop;
                     state->stop.reset(); window_.hide();
-                    const bool other = !value.shortcut() && (key == VK_UP || key == VK_DOWN);
+                    const bool other = !value.shortcut() &&
+                        (key == VK_UP || key == VK_DOWN || key == VK_LEFT || key == VK_RIGHT);
                     if (other || (value.choice() >= 0 && value.choice() < static_cast<int>(stop.marks.size()))) {
                         auto next = stop;
                         next.written = other ? 1 - stop.written : static_cast<std::size_t>(value.choice());
@@ -359,6 +360,7 @@ public:
                         state->lookup.reset(); state->policy.accept_roman(asked);
                     } else if (value.choice() >= 0 || (value.text && tail > 0 && !letter) ||
                                (plain && (key == VK_NEXT || key == VK_PRIOR || key == VK_UP || key == VK_DOWN ||
+                                          key == VK_LEFT || key == VK_RIGHT ||
                                           key == VK_SPACE || key == VK_RETURN || key == VK_TAB))) {
                         finish_lookup(*state);
                     }
@@ -403,8 +405,9 @@ public:
                     window_.expand(key == VK_NEXT);
                     window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
                     consumed = true; return S_OK;
-                } else if (composing && !value.shortcut() && (key == VK_UP || key == VK_DOWN)) {
-                    state->policy.cycle(key == VK_UP ? -1 : 1);
+                } else if (composing && !value.shortcut() &&
+                           (key == VK_UP || key == VK_DOWN || key == VK_LEFT || key == VK_RIGHT)) {
+                    state->policy.cycle((key == VK_UP || key == VK_LEFT) ? -1 : 1);
                     window_.show(context, cookie, state->adapter.candidates(), state->policy.selected(), mode_);
                     consumed = true; return S_OK;
                 } else if (composing && !value.shortcut() && key == VK_ESCAPE) {

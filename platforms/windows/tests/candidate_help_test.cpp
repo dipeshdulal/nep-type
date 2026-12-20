@@ -10,7 +10,7 @@ int main() {
     const auto hints = shortcut_hints(false);
     expect(hints.size() == 5, "five suggestion shortcuts");
     expect(hints[0] == (ShortcutHint{{L"Space"}, L"Accept highlighted word"}), "space accepts highlighted word");
-    expect(hints[1] == (ShortcutHint{{L"↑", L"↓"}, L"Choose suggestion"}), "arrows choose suggestion");
+    expect(hints[1] == (ShortcutHint{{L"←", L"→"}, L"Choose suggestion"}), "arrows choose suggestion");
     expect(hints[2] == (ShortcutHint{{L"Ctrl+1–9"}, L"Pick suggestion directly"}), "Ctrl+1-9 picks directly");
     expect(hints[3] == (ShortcutHint{{L"Esc"}, L"Keep Roman"}), "escape keeps Roman");
     expect(hints[4] == (ShortcutHint{{L"Ctrl+Shift+Space"}, L"English on/off"}), "mode shortcut is in panel");
@@ -19,7 +19,7 @@ int main() {
     expect(has_english, "panel names Ctrl+Shift+Space");
     const auto stop = shortcut_hints(true);
     expect(stop.size() == 2, "two stop shortcuts");
-    expect(stop[0] == (ShortcutHint{{L"↑", L"↓"}, L"Choose । or ."}), "stop arrows choose mark");
+    expect(stop[0] == (ShortcutHint{{L"←", L"→"}, L"Choose । or ."}), "stop arrows choose mark");
     expect(stop[1] == (ShortcutHint{{L"Esc"}, L"Close"}), "stop escape closes");
     expect(std::wstring(kShortcutPanelTitle) == L"Shortcut keys", "panel title");
     const auto accessible = shortcut_hints_accessible(false, L"Nepali + EN");
