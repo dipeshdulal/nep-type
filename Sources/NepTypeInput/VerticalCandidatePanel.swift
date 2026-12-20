@@ -13,7 +13,7 @@ final class VerticalCandidatePanel {
         override var canBecomeMain: Bool { false }
     }
 
-    private let panelWidth: CGFloat = 196
+    private let panelWidth: CGFloat = 184
     private let cornerRadius: CGFloat = 10
     private let topPad: CGFloat = 6
     private let headerHeight: CGFloat = 28
@@ -259,7 +259,7 @@ private final class VerticalPanelView: NSView {
     private var hiddenCount = 0
     private var showAll = false
     private var mode = ""
-    private var panelWidth: CGFloat = 196
+    private var panelWidth: CGFloat = 184
     private var topPad: CGFloat = 6
     private var headerHeight: CGFloat = 28
     private var rowHeight: CGFloat = 27
@@ -325,8 +325,17 @@ private final class VerticalPanelView: NSView {
             let size = text.size(withAttributes: attrs)
             text.draw(at: NSPoint(x: rect.minX + 8, y: rect.midY - size.height / 2),
                       withAttributes: attrs)
-            y += rowHeight
-            if index < rows.count - 1 { y += rowGap }
+            if index < rows.count - 1 {
+                // Japanese-style hairline between quiet rows (hidden around the accent pill).
+                if !selected && index + 1 != selectedIndex {
+                    let lineY = y + rowHeight + rowGap / 2
+                    NSColor.labelColor.withAlphaComponent(0.11).setFill()
+                    NSRect(x: 8, y: lineY - 0.5, width: panelWidth - 16, height: 1).fill()
+                }
+                y += rowHeight + rowGap
+            } else {
+                y += rowHeight
+            }
         }
 
         let footerOn = hiddenCount > 0 || (showAll && rows.count > 4)
