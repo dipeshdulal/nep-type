@@ -13,25 +13,39 @@ enum SharedPanel {
     /// `hidden` is how many suggestions the row leaves out; `expanded` shows them all in a grid.
     /// `letters` are the letters typed. They lead the row and are not a choice, so the highlight starts after them.
     /// `hint` replaces the key names under the list, and `seconds` closes the list by itself.
-    static func show(_ choices: [String], letters: String? = nil, selected: String? = nil, hidden: Int = 0, expanded: Bool = false, mode: String = "", hint: String? = nil, caret: NSRect = .zero, for seconds: Double? = nil) {
+    static func show(_ choices: [String], letters: String? = nil, selected: String? = nil, hidden: Int = 0, expanded: Bool = false, showAllVertical: Bool = false, mode: String = "", hint: String? = nil, caret: NSRect = .zero, for seconds: Double? = nil) {
         DispatchQueue.main.async {
             generation &+= 1
             guard let panel = instance else { return }
-            if expanded != SharedPanel.expanded {
-                SharedPanel.expanded = expanded
-                panel.setPanelType(expanded ? kIMKScrollingGridCandidatePanel : kIMKSingleRowSteppingCandidatePanel)
-            }
+            SharedPanel.expanded = expanded
             let words = row(choices, letters: letters, expanded: expanded)
-            panel.setCandidateData(words)
-            panel.show(kIMKLocateCandidatesBelowHint)
-            if let selected, let index = choices.firstIndex(of: selected) { highlight(index + words.count - choices.count, of: words, in: panel) }
-            MainActor.assumeIsolated {
-                KeyHintStrip.shared.hide()
-                let candidateWindow = NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)) == "IMKUIPanel" }
-                let frame = KeyHintStrip.resolvedFrame(reported: panel.candidateFrame(), visible: candidateWindow?.frame, caret: caret)
-                ShortcutHints.shared.update(rowFrame: frame, mode: mode, stop: hint == KeyHintStrip.stopText,
-                                            hidden: hidden, expanded: expanded,
-                                            appearance: candidateWindow?.effectiveAppearance)
+            if expanded {
+                // Experimental vertical layout: keep the compact row for the native
+                // path and replace the grid with a vertical candidate panel.
+                panel.hide()
+                MainActor.assumeIsolated {
+                    KeyHintStrip.shared.hide()
+                    ShortcutHints.hideIfNeeded()
+                    VerticalCandidatePanel.shared.show(choices: choices, letters: letters,
+                                                       selected: selected, mode: mode,
+                                                       showAll: showAllVertical, caret: caret)
+                }
+            } else {
+                if panel.panelType() != kIMKSingleRowSteppingCandidatePanel {
+                    panel.setPanelType(kIMKSingleRowSteppingCandidatePanel)
+                }
+                panel.setCandidateData(words)
+                panel.show(kIMKLocateCandidatesBelowHint)
+                if let selected, let index = choices.firstIndex(of: selected) { highlight(index + words.count - choices.count, of: words, in: panel) }
+                MainActor.assumeIsolated {
+                    VerticalCandidatePanel.shared.hide()
+                    KeyHintStrip.shared.hide()
+                    let candidateWindow = NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)) == "IMKUIPanel" }
+                    let frame = KeyHintStrip.resolvedFrame(reported: panel.candidateFrame(), visible: candidateWindow?.frame, caret: caret)
+                    ShortcutHints.shared.update(rowFrame: frame, mode: mode, stop: hint == KeyHintStrip.stopText,
+                                                hidden: hidden, expanded: expanded,
+                                                appearance: candidateWindow?.effectiveAppearance)
+                }
             }
             guard let seconds else { return }
             let shown = generation
@@ -67,6 +81,7 @@ enum SharedPanel {
             generation &+= 1
             instance?.hide()
             MainActor.assumeIsolated {
+                VerticalCandidatePanel.shared.hide()
                 KeyHintStrip.shared.hide()
                 ShortcutHints.hideIfNeeded()
             }
@@ -481,9 +496,9 @@ class NepTypeInputController: IMKInputController {
 
     private func showPanel() {
         if session.isComposing {
-            SharedPanel.show(visibleCandidates(), letters: session.roman, selected: joined?.selected == true ? joined!.value : session.markedText, hidden: hiddenCandidateCount(), expanded: showsAllCandidates,
+            SharedPanel.show(visibleCandidates(), letters: session.roman, selected: joined?.selected == true ? joined!.value : session.markedText, hidden: hiddenCandidateCount(), expanded: showsAllCandidates, showAllVertical: showsAllVertical,
                              mode: NepaliModePreference.name(session.language), caret: lastCaret)
-        } else { showsAllCandidates = false; SharedPanel.hide() }
+        } else { showsAllCandidates = false; showsAllVertical = false; SharedPanel.hide() }
     }
 
     private func showConversion() {
@@ -805,6 +820,8 @@ class NepTypeInputController: IMKInputController {
 
     /// Down arrow shows every suggestion in a grid; Up arrow goes back to the row.
     private var showsAllCandidates = false
+    /// Experimental vertical panel: PgDn shows every row, PgUp returns to four.
+    private var showsAllVertical = false
 
     /// The letters typed are a choice only when they are the first one, an English word such as
     /// office. Otherwise they only lead the row, and Esc keeps them.
@@ -1451,14 +1468,24 @@ class NepTypeInputController: IMKInputController {
             cycleVisibleCandidate(event.modifierFlags.contains(.shift) ? -1 : 1)
             refresh(sender); return true
         }
-        if event.keyCode == 125, session.isComposing, showsAllCandidates || hiddenCandidateCount() > 0 {
+        if event.keyCode == 125, session.isComposing {
+            if !showsAllCandidates { showsAllVertical = false }
             showsAllCandidates = true
             refresh(sender); return true
         }
         if event.keyCode == 126, session.isComposing, showsAllCandidates {
             showsAllCandidates = false
+            showsAllVertical = false
             // The word in the text must stay one the row can show.
             if !visibleCandidates().contains(session.markedText) { _ = unpick() }
+            refresh(sender); return true
+        }
+        if event.keyCode == 121, session.isComposing, showsAllCandidates {
+            showsAllVertical = true
+            refresh(sender); return true
+        }
+        if event.keyCode == 116, session.isComposing, showsAllCandidates {
+            showsAllVertical = false
             refresh(sender); return true
         }
         if [123, 124, 125, 126, 115, 119].contains(event.keyCode) {
@@ -1468,6 +1495,7 @@ class NepTypeInputController: IMKInputController {
         let wasComposing = isComposing
         if !wasComposing {
             showsAllCandidates = false
+            showsAllVertical = false
             textFollowsWord = false
             joined = nil
             if let client = sender as? IMKTextInput {
