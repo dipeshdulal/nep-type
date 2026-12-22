@@ -106,7 +106,7 @@ h1 { font-size: 22px; margin: 0 0 4px; font-weight: 650; letter-spacing: -0.2px;
 .kb-right { flex: 0 0 44px; width: 44px; height: 44px; margin-right: 6.5px; position: relative; display: flex; align-items: center; justify-content: center; color: var(--kb-secondary); }
 .kb-right.action { color: var(--kb-text); }
 .kb-right .dot { position: absolute; right: 8px; top: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--kb-blue); }
-.kb-literal { position: absolute; left: 6.5px; top: 0; height: 44px; display: flex; align-items: center; font-size: 16px; color: var(--kb-secondary); }
+.kb-literal { position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; justify-content: center; font-size: 16px; color: var(--kb-secondary); }
 .kb-hidden-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--kb-secondary); font-size: 12px; font-style: italic; opacity: .75; }
 .kb-bar-inner { display: flex; align-items: stretch; height: 44px; }
 .kb-restore-wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
@@ -207,7 +207,7 @@ const states = [
   {
     id: 'literal', title: 'Literal field', short: 'password / email / URL / number',
     mode: 'literal', content: 'literal',
-    desc: '<strong>Static <code>English</code> label at the left inset.</strong> No mode swap, settings gear, paste, suggestions, emoji or overflow controls; nothing interactive is exposed to touch or accessibility.'
+    desc: '<strong>Static <code>English</code> label centred as today.</strong> No mode swap, settings gear, paste, suggestions, emoji or overflow controls; nothing interactive is exposed to touch or accessibility.'
   },
   {
     id: 'idle', title: 'Idle', short: 'mode chip · gear',
