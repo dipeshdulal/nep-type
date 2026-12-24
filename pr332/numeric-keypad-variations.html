@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Android numeric keypad — layout catalogue</title>
+<style>
+  :root {
+    --bg: #f1f0f7;
+    --card: #ffffff;
+    --key: #ffffff;
+    --function: #dce2f9;
+    --page: #c0c6dc;
+    --action: #b0c6ff;
+    --text: #1a1b20;
+    --secondary: #616161;
+    --hint: #5e5e65;
+    --line: #d9d8e0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px;
+    background: #eceaf4;
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  header { max-width: 1260px; margin: 0 auto 24px; }
+  h1 { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.02em; }
+  .lede { color: #4f4f59; font-size: 15px; line-height: 1.5; max-width: 980px; margin: 0; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .badge {
+    font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px;
+    background: #e1def0; color: #3e3a57;
+  }
+  .badge.issue { background: #dce2f9; color: #23335f; }
+  .badge.keep { background: #dff1e4; color: #22522e; }
+  .legend {
+    max-width: 1260px; margin: 0 auto 18px; display: flex; flex-wrap: wrap; gap: 14px;
+    align-items: center; color: #50505c; font-size: 13px;
+  }
+  .swatch { display: inline-flex; align-items: center; gap: 6px; }
+  .chip { width: 18px; height: 18px; border-radius: 5px; border: 1px solid #d0d0dc; background: #fff; }
+  .chip.fn { background: var(--function); }
+  .chip.action { background: var(--action); border-radius: 9px; }
+  .chip.delete { background: var(--function); }
+  .grid {
+    max-width: 1260px; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px;
+  }
+  .card {
+    background: #fff; border-radius: 18px; padding: 16px;
+    box-shadow: 0 1px 2px rgba(20, 20, 35, .06), 0 12px 30px rgba(20, 20, 35, .07);
+  }
+  .card h2 { font-size: 15px; margin: 0 0 3px; }
+  .card .trigger { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: #5c5c66; margin: 0 0 12px; }
+  .keyboard {
+    width: 100%; background: var(--bg); border-radius: 10px; overflow: hidden;
+    border: 1px solid #e2e0ec;
+  }
+  .bar {
+    height: 44px; display: flex; align-items: center; justify-content: center;
+    font-size: 15px; color: var(--secondary); letter-spacing: .01em;
+  }
+  .bar .note { font-size: 11px; color: #8a8994; margin-left: 6px; }
+  .keys {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 11.7px 5.4px; padding: 6px 4.5px 13px;
+  }
+  .key {
+    height: 47.2px; border-radius: 8px; background: var(--key);
+    display: flex; align-items: center; justify-content: center; position: relative;
+    color: var(--text); font-size: 24px; font-weight: 400; line-height: 1;
+    box-shadow: 0 0 0 1px rgba(26, 27, 32, .025) inset;
+  }
+  .key.fn { background: var(--function); }
+  .key.action { background: var(--action); border-radius: 999px; font-size: 27px; }
+  .key .sub { font-size: 12px; color: var(--hint); margin-left: 8px; font-weight: 500; letter-spacing: .01em; }
+  .key .sub.tight { margin-left: 5px; font-size: 13px; }
+  .key .pause, .key .wait { font-size: 19px; }
+  .key .hash { font-size: 25px; }
+  .key .toggle { font-size: 21px; letter-spacing: 2px; }
+  .key .backspace { width: 24px; height: 18px; display: inline-block; }
+  .key .spaceicon { width: 24px; height: 7px; border: 2.4px solid #4d4d59; border-top: 0; border-radius: 0 0 5px 5px; display: inline-block; }
+  .card .detail {
+    margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: #5c5c69;
+  }
+  .card .detail b { color: #31313c; font-weight: 600; }
+  .notes {
+    max-width: 1260px; margin: 24px auto 0; background: #fff; border-radius: 18px; padding: 18px 20px;
+    box-shadow: 0 1px 2px rgba(20, 20, 35, .06), 0 12px 30px rgba(20, 20, 35, .06);
+  }
+  .notes h2 { margin: 0 0 10px; font-size: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: #555460; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  td code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: #f2f1f8; padding: 2px 5px; border-radius: 4px; }
+  .foot { max-width: 1260px; margin: 16px auto 0; font-size: 12px; color: #6d6c79; line-height: 1.5; }
+  @media (max-width: 1050px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 720px) { body { padding: 18px; } .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Android numeric keypad — layout catalogue</h1>
+  <p class="lede">
+    Visual reference for <code>specs/android-numeric-keypad/spec.md</code>. Key positions follow
+    Gboard and HeliBoard so Android users already know where digits, space, Delete and
+    the action key sit. Layouts are shown inside NepType's existing light keyboard shell; the
+    literal bar is unchanged by this change.
+  </p>
+  <div class="meta">
+    <span class="badge issue">Issue #331</span>
+    <span class="badge">Android only</span>
+    <span class="badge keep">ASCII only · no transliteration · literal bar unchanged</span>
+    <span class="badge keep">No ABC / emoji / paste / settings controls</span>
+  </div>
+</header>
+
+<div class="legend">
+  <span class="swatch"><span class="chip"></span>letter/character key</span>
+  <span class="swatch"><span class="chip fn"></span>function key (minus, space, Delete, page toggle)</span>
+  <span class="swatch"><span class="chip action"></span>existing action key</span>
+  <span>· 4 equal columns × 4 equal rows, same keyboard height as the letter keyboard</span>
+  <span>· Space slot shows the existing globe key instead when Android has no switcher; key preview is off in PIN fields</span>
+</div>
+
+<main class="grid">
+  <!-- 1. Number normal -->
+  <section class="card">
+    <h2>Number — normal</h2>
+    <p class="trigger">TYPE_CLASS_NUMBER (normal / password / decimal / signed)</p>
+    <div class="keyboard">
+      <div class="bar">English</div>
+      <div class="keys" data-layout="number-normal"></div>
+    </div>
+    <p class="detail"><b>Bottom row:</b> <code>, 0 .</code> + action. <b>Hold:</b> <code>-</code> offers <code>+</code>. Digit and punctuation taps insert ASCII.</p>
+  </section>
+
+  <!-- 2. Number date -->
+  <section class="card">
+    <h2>Number — date</h2>
+    <p class="trigger">TYPE_CLASS_DATETIME · TYPE_DATETIME_VARIATION_DATE</p>
+    <div class="keyboard">
+      <div class="bar">English</div>
+      <div class="keys" data-layout="number-date"></div>
+    </div>
+    <p class="detail"><b>Bottom row:</b> <code>. 0 /</code> + action. Same rows 1–3 as the normal number pad.</p>
+  </section>
+
+  <!-- 3. Number time -->
+  <section class="card">
+    <h2>Number — time</h2>
+    <p class="trigger">TYPE_CLASS_DATETIME · TYPE_DATETIME_VARIATION_TIME</p>
+    <div class="keyboard">
+      <div class="bar">English</div>
+      <div class="keys" data-layout="number-time"></div>
+    </div>
+    <p class="detail"><b>Bottom row:</b> <code>. 0 :</code> + action. <b>Hold:</b> <code>.</code> offers <code>AM</code> and <code>PM</code>. Same rows 1–3 as the normal number pad.</p>
+  </section>
+
+  <!-- 4. Number datetime -->
+  <section class="card">
+    <h2>Number — datetime</h2>
+    <p class="trigger">TYPE_CLASS_DATETIME · TYPE_DATETIME_VARIATION_NORMAL</p>
+    <div class="keyboard">
+      <div class="bar">English</div>
+      <div class="keys" data-layout="number-datetime"></div>
+    </div>
+    <p class="detail"><b>Bottom row:</b> <code>. 0 / :</code> + action. Tap the <code>/ :</code> key for <code>/</code>; hold it for <code>:</code>. <b>Hold <code>.</code></b> for <code>AM</code>/<code>PM</code>.</p>
+  </section>
+
+  <!-- 5. Phone main -->
+  <section class="card">
+    <h2>Phone — main</h2>
+    <p class="trigger">TYPE_CLASS_PHONE</p>
+    <div class="keyboard">
+      <div class="bar">English</div>
+      <div class="keys" data-layout="phone-main"></div>
+    </div>
+    <p class="detail"><b>Hints:</b> 2–9 show ABC–WXYZ but insert only their digit. <b>Hold:</b> <code>-</code> → <code>+</code>, <code>0</code> → <code>+</code>. <b>Tap <code>* #</code></b> opens phone symbols.</p>
+  </section>
+
+  <!-- 6. Phone symbols -->
+  <section class="card">
+    <h2>Phone — symbols page</h2>
+    <p class="trigger">Phone keypad → tap * #</p>
+    <div class="keyboard">
+      <div class="bar">English</div>
+      <div class="keys" data-layout="phone-symbols"></div>
+    </div>
+    <p class="detail"><b>Outputs:</b> <code>Pause</code> → <code>,</code>, <code>Wait</code> → <code>;</code>, <code>N</code> → <code>N</code>. Key preview shows the visible label (<code>Pause</code>/<code>Wait</code>). <b>Tap <code>123</code></b> returns to the main phone pad. Re-entering a phone field starts on the main page; a same-field input restart keeps the current phone page.</p>
+  </section>
+</main>
+
+<section class="notes">
+  <h2>Input-type selection and accessible labels</h2>
+  <table>
+    <thead>
+      <tr><th>Field</th><th>Layout</th><th>Notes / accessible names</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>TYPE_CLASS_NUMBER</code><br>normal, password, decimal, signed</td>
+        <td>Number keypad</td>
+        <td>All number variations use the same 4×4 pad; no separate 3-column PIN layout. Number-password fields suppress enlarged key preview. Digits 0–9, <code>Minus</code>, <code>Comma</code>, <code>Decimal point</code>, <code>Space</code>, <code>Delete</code>, existing Action name.</td>
+      </tr>
+      <tr>
+        <td><code>TYPE_CLASS_DATETIME</code><br>date / time / normal</td>
+        <td>Number keypad with contextual punctuation</td>
+        <td>Date: <code>.</code> and <code>/</code>. Time: <code>.</code> and <code>:</code>; hold <code>.</code> for <code>AM</code>/<code>PM</code>. Datetime: <code>.</code> (hold for <code>AM</code>/<code>PM</code>) and <code>/ :</code> (hold for <code>:</code>). Names: <code>Slash</code>, <code>Colon</code>.</td>
+      </tr>
+      <tr>
+        <td><code>TYPE_CLASS_PHONE</code></td>
+        <td>Phone keypad + phone symbols page</td>
+        <td>Digit 2–9 accessible names include letter groups (<code>2, ABC</code>). <code>* #</code> = <code>Phone symbols</code>; <code>123</code> = <code>Phone keypad</code>; phone <code>0</code> = <code>0, plus</code>; <code>Pause</code> = <code>Pause, comma</code>; <code>Wait</code> = <code>Wait, semicolon</code>; <code>N</code> = <code>Letter N</code>.</td>
+      </tr>
+      <tr>
+        <td><code>TYPE_CLASS_TEXT</code>, <code>TYPE_NULL</code>, app typing pad, unknown</td>
+        <td>Existing text / raw layout unchanged</td>
+        <td>QWERTY, Shift, symbol pages, number row, emoji, suggestions and the app's Roman typing pad keep their existing behaviour.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<p class="foot">
+  Mockups are drawn from the layout contract in <code>spec.md</code> and the Gboard/HeliBoard
+  research and open-source input-type mapping in <code>design.md</code>. The thin top bar is the existing non-interactive literal-field
+  bar; its exact presentation is unchanged by this change.
+</p>
+
+<script>
+  const BACKSPACE = '<svg class="backspace" viewBox="0 0 24 18" fill="none" aria-hidden="true"><path d="M8 1.5h13a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H8L1.2 9 8 1.5Z" stroke="#4d4d59" stroke-width="1.8" stroke-linejoin="round"/><path d="M10.5 5.5 16.5 12.5M16.5 5.5 10.5 12.5" stroke="#4d4d59" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  const SPACE = '<span class="spaceicon" aria-hidden="true"></span>';
+  const ACTION = '→';
+
+  function k(label, cls = '', sub = '') {
+    if (label === 'delete') return `<div class="key fn">${BACKSPACE}</div>`;
+    if (label === 'space') return `<div class="key fn">${SPACE}</div>`;
+    if (label === 'action') return `<div class="key action">${ACTION}</div>`;
+    if (label === 'pause') return `<div class="key"><span class="pause">Pause</span></div>`;
+    if (label === 'wait') return `<div class="key"><span class="wait">Wait</span></div>`;
+    if (label === 'togglesyms') return `<div class="key fn"><span class="toggle">* #</span></div>`;
+    if (label === 'toggle123') return `<div class="key fn"><span class="toggle">123</span></div>`;
+    if (label === 'hash') return `<div class="key"><span class="hash">#</span></div>`;
+    const subHtml = sub ? `<span class="sub${sub.length <= 1 ? ' tight' : ''}">${sub}</span>` : '';
+    return `<div class="key ${cls}">${label}${subHtml}</div>`;
+  }
+
+  const rows = {
+    'number-normal': [
+      ['1', '2', '3', '-'],
+      ['4', '5', '6', 'space'],
+      ['7', '8', '9', 'delete'],
+      [',', '0', '.', 'action'],
+    ],
+    'number-date': [
+      ['1', '2', '3', '-'],
+      ['4', '5', '6', 'space'],
+      ['7', '8', '9', 'delete'],
+      ['.', '0', '/', 'action'],
+    ],
+    'number-time': [
+      ['1', '2', '3', '-'],
+      ['4', '5', '6', 'space'],
+      ['7', '8', '9', 'delete'],
+      ['.', '0', ':', 'action'],
+    ],
+    'number-datetime': [
+      ['1', '2', '3', '-'],
+      ['4', '5', '6', 'space'],
+      ['7', '8', '9', 'delete'],
+      ['.', '0', ['/', ':'], 'action'],
+    ],
+    'phone-main': [
+      ['1', ['2', 'ABC'], ['3', 'DEF'], '-'],
+      [['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], 'space'],
+      [['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], 'delete'],
+      ['togglesyms', ['0', '+'], '.', 'action'],
+    ],
+    'phone-symbols': [
+      ['(', '/', ')', '-'],
+      ['N', 'pause', ',', 'space'],
+      ['*', 'wait', 'hash', 'delete'],
+      ['toggle123', '+', '.', 'action'],
+    ],
+  };
+
+  for (const [name, grid] of Object.entries(rows)) {
+    const host = document.querySelector(`[data-layout="${name}"]`);
+    host.innerHTML = grid.flat().map(cell => {
+      if (Array.isArray(cell)) return k(cell[0], '', cell[1]);
+      const fn = cell === '-' ? 'fn' : '';
+      return k(cell, fn);
+    }).join('');
+  }
+</script>
+</body>
+</html>
