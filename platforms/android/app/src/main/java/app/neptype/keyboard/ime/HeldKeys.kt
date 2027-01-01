@@ -132,4 +132,11 @@ object DeleteSwipe {
         }
         return before.length - i
     }
+
+    /** The tail of the words a slide of [span] characters covers, for the chip above the keys. */
+    fun preview(before: String, span: Int, limit: Int): String = when {
+        span <= 0 || before.isEmpty() || limit <= 0 -> ""
+        span > limit -> before.substring((before.length - limit).coerceAtLeast(0))
+        else -> before.substring((before.length - span).coerceAtLeast(0))
+    }
 }

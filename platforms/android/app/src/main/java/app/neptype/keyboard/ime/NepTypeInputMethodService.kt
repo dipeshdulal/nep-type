@@ -3334,6 +3334,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         swipeCaret = -1
         swipeWords = 0
         swipeBefore = ""
+        keyboard?.deletePreview = ""
         return true
     }
 
@@ -3350,6 +3351,7 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         // If the editor stops answering now, the slide selects nothing and the lift deletes nothing.
         if (extracted == null || extracted.selectionStart != extracted.selectionEnd || extracted.selectionStart < 0) {
             sliding = false
+            keyboard?.deletePreview = ""
             resumeSlidWord()
             updateKeyboard()
             return false
@@ -3364,13 +3366,17 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         if (!sliding || words == swipeWords) return
         if (swipeCaret < 0 && (words == 0 || !beginSelecting())) return
         swipeWords = words
-        val start = swipeCaret - DeleteSwipe.span(swipeBefore, words)
+        val span = DeleteSwipe.span(swipeBefore, words)
+        val start = swipeCaret - span
         edit { it.setSelection(start, swipeCaret) }
+        // The chip above the keys shows the tail of what the slide covers, struck through.
+        keyboard?.deletePreview = DeleteSwipe.preview(swipeBefore, span, DELETE_PREVIEW_CHARS)
     }
 
     override fun onDeleteSwipeEnd(cancelled: Boolean) {
         dropSwipe()
         stopDeleting() // whatever happened during the slide, nothing repeats after the lift
+        keyboard?.deletePreview = ""
         if (!sliding) return
         if (swipeCaret < 0) { sliding = false; updateKeyboard(); return } // no word was ever selected: nothing changed
         val caret = swipeCaret
@@ -3688,6 +3694,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
         private const val SWIPE_REACH = 1000
+        /** How much of the slide's text the chip above the keys is given; it shows the tail that fits. */
+        private const val DELETE_PREVIEW_CHARS = 160
         /** Loads the dictionary, then looks up completions. */
         private val background = Executors.newSingleThreadExecutor()
         /** Converts typed letters. Space can wait for it, so it runs at the main thread's priority. */

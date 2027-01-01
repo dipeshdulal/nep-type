@@ -3,8 +3,10 @@ package app.neptype.keyboard.ime
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Point
 import android.graphics.PointF
 import android.graphics.Rect
@@ -211,6 +213,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     var spaceIndicator = ""; set(value) { if (field != value) { field = value; invalidate() } }
     /** Hides the keys while the emoji, settings or suggestion panel covers them. */
     var keysHidden = false; set(value) { if (field != value) { field = value; if (value) cancelTouches(); invalidate() } }
+    /** The words a Delete slide covers, shown struck through in the chip above the keys. */
+    var deletePreview = ""; set(value) { if (field != value) { field = value; invalidate() } }
 
     // Layout
     private var keyLayout = KeyLayout.TABLET
@@ -262,6 +266,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private val small = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT }
     private val chipText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT; textSize = context.dpf(15f) }
     private val measurePaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    // The Delete ruler: its track, marks and thumb.
+    private val sliderFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sliderStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val sliderPath = Path()
 
     // Touches
     private val active = HashMap<Int, Key>()
@@ -300,7 +308,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     // A slide left from Delete
     private var deletePointer = -1
     private var deleteDownX = 0f
+    private var deleteFingerX = 0f
     private var deleteSwiping = false
+    private var deleteWords = 0
     private var targets: List<KeyDecoder.Target> = emptyList()
     private var keypadFrames: List<KeypadBounds> = emptyList()
 
@@ -544,7 +554,12 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(colors.background)
-        if (barState.visible) {
+        if (deleteSwiping && deletePreview.isNotBlank()) {
+            canvas.save()
+            canvas.translate(blockLeft, 0f)
+            drawDeleteBar(canvas)
+            canvas.restore()
+        } else if (barState.visible) {
             canvas.save()
             canvas.translate(blockLeft, 0f)
             drawBar(canvas)
@@ -552,8 +567,11 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         }
         for (button in roundButtons) drawRoundButton(canvas, button)
         if (!keysHidden) {
-            for (key in keys) drawKey(canvas, key)
-            if (KeyPreview.enabled && !previewSuppressed && menuPointer < 0) popupKey?.let { drawPopup(canvas, it) }
+            val hiddenRow = if (deleteSwiping) deleteRow() else emptyList()
+            if (hiddenRow.isEmpty()) for (key in keys) drawKey(canvas, key)
+            else for (key in keys) if (key !in hiddenRow) drawKey(canvas, key)
+            if (deleteSwiping) drawDeleteSlider(canvas)
+            if (KeyPreview.enabled && !previewSuppressed && menuPointer < 0 && !deleteSwiping) popupKey?.let { drawPopup(canvas, it) }
             if (swipe.isActive && swipe.drawPoints.size > 1) drawSwipeTrail(canvas)
             else if (trailFadePoints.size > 1) drawFadingTrail(canvas)
         }
@@ -571,6 +589,98 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             OneHanded.RIGHT -> Icon.CHEVRON_RIGHT
         }
         IconPainter.draw(canvas, icon, RectF(x - radius, y - radius, x + radius, y + radius), radius * 1.2f, colors.secondaryText)
+    }
+
+    // MARK: Delete slider: the third row becomes a ruler and Delete rides along it as the thumb
+
+    /** The keys of Delete's row, which the ruler stands in for while a slide is open. */
+    private fun deleteRow(): List<Key> {
+        val delete = keys.firstOrNull { it.kind == Key.Kind.DELETE } ?: return emptyList()
+        return rows.firstOrNull { row -> row.any { it === delete } }.orEmpty()
+    }
+
+    /** Replaces the bar while Delete slides: a pink chip with the words going, struck through. */
+    private fun drawDeleteBar(canvas: Canvas) {
+        val preview = deletePreview
+        if (preview.isEmpty()) return
+        val label = preview.replace(SPACES, " ").trim()
+        if (label.isEmpty()) return
+        val barWidth = oneHandedLayout?.let { context.dpf(it.width) } ?: width.toFloat()
+        chipText.typeface = Typeface.DEFAULT
+        chipText.textSize = context.dpf(15f)
+        chipText.color = colors.deleteAccent
+        val padH = context.dpf(14f)
+        val maxChipW = barWidth - context.dpf(24f)
+        val fitted = TextUtils.ellipsize(label, chipText, max(0f, maxChipW - 2 * padH), TextUtils.TruncateAt.START)
+        val textW = chipText.measureText(fitted, 0, fitted.length)
+        val chipW = textW + 2 * padH
+        val chipH = min(barHeight - context.dpf(8f), context.dpf(34f)).coerceAtLeast(context.dpf(20f))
+        val left = (barWidth - chipW) / 2f
+        val top = (barHeight - chipH) / 2f
+        val radius = context.dpf(8f)
+        sliderFill.color = colors.deleteChip
+        canvas.drawRoundRect(left, top, left + chipW, top + chipH, radius, radius, sliderFill)
+        val fm = chipText.fontMetrics
+        val baseline = top + chipH / 2f - (fm.ascent + fm.descent) / 2f
+        val textLeft = left + padH
+        val align = chipText.textAlign
+        chipText.textAlign = Paint.Align.LEFT
+        canvas.drawText(fitted, 0, fitted.length, textLeft, baseline, chipText)
+        chipText.textAlign = align
+        sliderStroke.color = colors.deleteAccent
+        sliderStroke.strokeWidth = context.dpf(1.6f)
+        val strikeY = baseline - chipText.textSize * 0.30f
+        canvas.drawLine(textLeft, strikeY, textLeft + textW, strikeY, sliderStroke)
+    }
+
+    private fun drawDeleteSlider(canvas: Canvas) {
+        val rowKeys = deleteRow()
+        val delete = rowKeys.firstOrNull { it.kind == Key.Kind.DELETE } ?: return
+        val rest = delete.frame
+        // The track spans the row where it really sits: full width, or the one-handed block.
+        val track = RectF(rowKeys.minOf { it.frame.left }, rest.top, rowKeys.maxOf { it.frame.right }, rest.bottom)
+        val radius = context.dpf(8f)
+        val thumbW = rest.width()
+        val restCenter = rest.centerX()
+        val minCenter = track.left + thumbW / 2f
+        val travelRangePx = max(0f, restCenter - minCenter)
+        val travelPx = max(0f, deleteDownX - deleteFingerX)
+        val words = deleteWords
+        val panDp = max(0f, toDp(travelPx) - toDp(travelRangePx))
+        val thumbCenter = max(minCenter, restCenter - travelPx)
+
+        // The track, then the part the thumb has passed (to its right) and the ruler's marks.
+        sliderFill.color = colors.key
+        canvas.drawRoundRect(track, radius, radius, sliderFill)
+        sliderPath.reset()
+        sliderPath.addRoundRect(track, radius, radius, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(sliderPath)
+        sliderFill.color = colors.deleteTint
+        canvas.drawRect(thumbCenter, track.top, track.right, track.bottom, sliderFill)
+        val reachDp = toDp(travelRangePx) + toDp(max(0f, track.right - restCenter)) + 1f
+        val lastTick = min(DeleteSliderScale.words(panDp + reachDp) + 1, MAX_TICKS)
+        val tickStroke = context.dpf(2f)
+        for (n in 1..lastTick) {
+            // Fine marks near the caret; further out only grouped marks, so a coarse scale stays a ruler.
+            val grouping = when { n <= 12 -> 1; n <= 48 -> 4; n <= 160 -> 8; else -> 16 }
+            if (n % grouping != 0) continue
+            val x = restCenter - context.dpf(DeleteSliderScale.travelDp(n) - panDp)
+            if (x < track.left - tickStroke || x > track.right + tickStroke) continue
+            val major = grouping > 1 || n % 4 == 0
+            val height = track.height() * (if (major) 0.34f else 0.19f)
+            sliderStroke.color = if (n <= words) colors.deleteAccent else colors.hint
+            sliderStroke.strokeWidth = if (major) context.dpf(2.2f) else context.dpf(1.7f)
+            canvas.drawLine(x, track.centerY() - height / 2f, x, track.centerY() + height / 2f, sliderStroke)
+        }
+        canvas.restore()
+
+        // The Delete key itself, now the red thumb, riding the finger within the track.
+        val thumb = RectF(thumbCenter - thumbW / 2f, rest.top, thumbCenter + thumbW / 2f, rest.bottom)
+        sliderFill.color = colors.deleteAccent
+        canvas.drawRoundRect(thumb, radius, radius, sliderFill)
+        IconPainter.draw(canvas, Icon.DELETE, thumb, context.dpf(delete.iconSize), Color.WHITE)
+    }
     }
 
     private fun trailAlpha(now: Long, time: Long, extra: Float = 1f): Int {
@@ -982,7 +1092,10 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (key.kind == Key.Kind.CHARACTER || key.kind == Key.Kind.COMMAND) waitForMenu(id, key)
         when (key.kind) {
             Key.Kind.CHARACTER -> if (!previewSuppressed) popupKey = key
-            Key.Kind.DELETE -> { deletePointer = id; deleteDownX = x; deleteSwiping = false; listener?.onDeleteDown() }
+            Key.Kind.DELETE -> {
+                deletePointer = id; deleteDownX = x; deleteFingerX = x; deleteWords = 0; deleteSwiping = false
+                listener?.onDeleteDown()
+            }
             Key.Kind.IMMEDIATE -> listener?.onKey(key)
             Key.Kind.SPACE -> waitForCursorHold(id, x, y)
             Key.Kind.SYSTEM -> waitForGlobeHold(id)
@@ -1119,7 +1232,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (menuKey === key) closeMenu()
         if (key.kind == Key.Kind.DELETE) {
             val swiped = deleteSwiping && id == deletePointer
-            if (id == deletePointer) { deletePointer = -1; deleteSwiping = false }
+            if (id == deletePointer) { deletePointer = -1; deleteSwiping = false; deleteFingerX = 0f; deleteWords = 0 }
             if (swiped) listener?.onDeleteSwipeEnd(cancelled) else listener?.onDeleteUp(deletes = !cancelled)
         }
         if (key.kind == Key.Kind.SPACE || key.kind == Key.Kind.SYSTEM) endHold(id)
@@ -1271,17 +1384,25 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         }
     }
 
-    // MARK: Slide left from Delete to select words, as on Gboard; lifting deletes them
+    // MARK: Slide left from Delete: its row opens into a ruler and the key becomes the thumb;
+    // the words selected follow the finger with DeleteSliderScale, and lifting deletes them.
 
     private fun deleteMoved(x: Float) {
+        deleteFingerX = x
         val slid = deleteDownX - x
         if (!deleteSwiping) {
             if (slid < context.dpf(DELETE_SWIPE_START)) return
             deleteSwiping = listener?.onDeleteSwipeStart() == true
             if (!deleteSwiping) { deletePointer = -1; return }
+            deleteWords = 0
         }
-        val words = if (slid < context.dpf(DELETE_SWIPE_START)) 0 else 1 + ((slid - context.dpf(DELETE_SWIPE_START)) / context.dpf(DELETE_SWIPE_WORD)).toInt()
-        listener?.onDeleteSwipe(words)
+        val words = DeleteSliderScale.words(toDp(max(0f, slid)))
+        if (words != deleteWords) {
+            deleteWords = words
+            if (KeyTaps.enabled) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            listener?.onDeleteSwipe(words)
+        }
+        invalidate()
     }
 
     private fun startTrailFade() {
@@ -1478,8 +1599,11 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     companion object {
         /** Gboard's default long-press delay. */
         const val MENU_DELAY_MS = 300L
-        const val DELETE_SWIPE_START = 16f
-        const val DELETE_SWIPE_WORD = 28f
+        /** How far left Delete moves before its row opens into the ruler. */
+        const val DELETE_SWIPE_START = 12f
+        /** A ceiling on ruler marks drawn per frame; only very long slides reach it. */
+        const val MAX_TICKS = 2000
+        private val SPACES = Regex("\\s+")
         const val TRAIL_LIFETIME_MS = 500L
         const val TRAIL_FADE_MS = 140L
         const val TRAIL_MAX_ALPHA = 0x73

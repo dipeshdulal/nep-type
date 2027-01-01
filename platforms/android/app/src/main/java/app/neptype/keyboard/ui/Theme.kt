@@ -258,10 +258,17 @@ class KeyboardColors(val dark: Boolean, private val context: Context? = null) {
         else tone(android.R.color.system_neutral1_100, Color.rgb(227, 226, 233))
     val shadow = if (dark) Color.argb(60, 0, 0, 0) else Color.argb(80, 0, 0, 0)
 
+    /** The Delete slider's red thumb, passed marks and chip text. */
+    val deleteAccent = if (dark) Color.rgb(255, 110, 104) else Color.rgb(211, 47, 47)
+    /** The track behind the Delete thumb once it has moved past it. */
+    val deleteTint = if (dark) Color.rgb(82, 45, 47) else Color.rgb(248, 205, 208)
+    /** Behind the floating chip that shows the words the slide is about to delete. */
+    val deleteChip = if (dark) Color.rgb(64, 37, 40) else Color.rgb(250, 218, 220)
+
     /** Same Material You tones: false after a new wallpaper or color choice, as well as light/dark. */
     fun sameAs(other: KeyboardColors) =
-        listOf(background, key, pageKey, actionKey, popup, pressed) ==
-            listOf(other.background, other.key, other.pageKey, other.actionKey, other.popup, other.pressed)
+        listOf(background, key, pageKey, actionKey, popup, pressed, deleteAccent, deleteTint, deleteChip) ==
+            listOf(other.background, other.key, other.pageKey, other.actionKey, other.popup, other.pressed, other.deleteAccent, other.deleteTint, other.deleteChip)
 
     companion object {
         fun isDark(context: Context) =

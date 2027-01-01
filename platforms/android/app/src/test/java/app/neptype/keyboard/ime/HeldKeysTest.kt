@@ -98,6 +98,15 @@ class HeldKeysTest {
     }
 
     @Test
+    fun theDeleteChipShowsTheTailOfWhatTheSlideCovers() {
+        val text = "hello world again"
+        assertEquals("", DeleteSwipe.preview(text, 0, 160))
+        assertEquals("again", DeleteSwipe.preview(text, 5, 160))
+        assertEquals("world again", DeleteSwipe.preview(text, 11, 160))
+        assertEquals("ld again", DeleteSwipe.preview(text, 11, 8))
+    }
+
+    @Test
     fun aSlideRightAfterACursorDragStopsTheWaitingRepeat() {
         val presses = DeletePresses()
         val held = presses.down()
