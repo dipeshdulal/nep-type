@@ -1,0 +1,83 @@
+# Design
+
+## Context
+
+See `proposal.md` for why. The Android keyboard already has a Delete slide:
+
+- `KeyboardView` tracks the Delete touch and calls
+  `onDeleteSwipeStart`/`onDeleteSwipe`/`onDeleteSwipeEnd`; touching left past
+  a threshold begins the slide.
+- `NepTypeInputMethodService` snapshots the text before the caret
+  (`swipeBefore = before(SWIPE_REACH)`), maps a word count to a character span
+  with `DeleteSwipe.span`, selects that span in the editor and deletes it on
+  release. Its snapshot reach is raised from 1000 to 4000 characters.
+- A tap still deletes one character and holding Delete repeats as before.
+
+The missing pieces are a readable ruler above the keys, a scale that reaches
+long text while staying precise near the caret, and a preview that works when
+the selected words are off screen.
+
+## Prior art
+
+Delete-as-slider designs such as Hex, Kinetica, FUTO and Thumb-Key show that
+the interaction works best when the key turns into a thumb on a track with
+visible marks and the selected text is previewed above the keys. Only the
+behaviour was used as reference; the implementation here is original.
+
+## Decisions
+
+### D1. Non-linear travel scale (`DeleteSliderScale`, pure Kotlin)
+
+Distances are dp. Words before the caret are:
+
+- 0 for travel ≤ 0;
+- `floor(travel / 20)` for `travel < 80` (the first 4 words, 20 dp each);
+- `4 + x/16 + (x/36)^2` with `x = travel - 80` after that.
+
+The inverse `travelDp(words)` places ruler marks exactly where each word is
+reached. Across a typical phone keyboard travel of about 350 dp this gives
+about 70 words; dragging past the track pans the marks and continues to
+hundreds of words. The curve is tested for precise short steps, monotonic
+steps, inverse agreement and long reach.
+
+### D2. Ruler rendering in `KeyboardView`
+
+- A slide starts after 12 dp of leftward travel; before that the touch is
+  still a tap or hold.
+- The Delete row is drawn as a rounded track spanning the row width. The
+  Delete key becomes a red thumb clamped inside the track; travel beyond the
+  clamp pans the ticks.
+- The passed part is tinted with `deleteTint`; marks up to the current word
+  count use `deleteAccent` and the rest use the hint color.
+- Ticks are every word up to 12, every 4th up to 48, every 8th up to 160 and
+  every 16th after that, with longer marks for major ticks. Drawing is capped
+  at `MAX_TICKS` to bound per-frame work.
+- A word-count change triggers a `CLOCK_TICK` haptic when `KeyTaps.enabled`.
+
+### D3. Preview chip
+
+While sliding, the keyboard bar is replaced by a packed pink pill
+(`deleteChip`) with `deleteAccent` text and a strike-through line. The service
+supplies the selected tail from `DeleteSwipe.preview(before, span, 160)`:
+whitespace is collapsed for display and `TextUtils.ellipsize(..., START)`
+fits it to the width. At zero words, on cancel and on release the chip clears
+and the normal bar returns. If the preview is blank, the normal bar stays
+visible.
+
+### D4. Selection lifecycle
+
+Existing slide commit logic is kept: selection is shown live and only deleted
+on lift; dragging back restores the original selection/composition when the
+word count reaches zero; `ACTION_CANCEL` restores without deleting. Preview is
+computed from the snapshot tail relative to `swipeBefore.length`, so a
+document longer than the 4000-character snapshot still previews spans up to
+160 characters without indexing past the snapshot. Undo/redo chips are left
+for a later change.
+
+## Goals / Non-Goals
+
+**Goals:** precise short deletes, far reach on long text, visible and
+cancellable preview, light and dark palette support, small pure scale tests.
+
+**Non-Goals:** undo/redo controls, larger or dynamic host snapshots, changes to
+other platforms, settings or engine behavior.

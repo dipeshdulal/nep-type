@@ -1,0 +1,47 @@
+# Tasks
+
+## 1. Pure scale and preview model
+
+- [x] 1.1 Add `DeleteSliderScale.kt` with the travel-to-words curve (4 fine
+  words at 20 dp, then accelerating `4 + x/16 + (x/36)^2`) and its inverse for
+  tick placement. Add `DeleteSliderScaleTest.kt` covering fine steps, monotonic
+  acceleration, inverse agreement and long reach; verify
+  `cd platforms/android && gradle testDebugUnitTest` passes.
+- [x] 1.2 Add `DeleteSwipe.preview(before, span, limit)` in `HeldKeys.kt` and a
+  JVM test in `HeldKeysTest.kt` for zero, whole-word and tail-capped previews;
+  verify `cd platforms/android && gradle testDebugUnitTest` passes.
+
+## 2. Service preview and selection
+
+- [x] 2.1 Raise `SWIPE_REACH` to 4000, add `DELETE_PREVIEW_CHARS = 160`, and
+  set/clear `keyboard?.deletePreview` on swipe start, word changes, cancel and
+  end. Use snapshot-relative indexing via `DeleteSwipe.preview`; keep existing
+  live selection, commit on lift, retract-to-zero and cancel behavior.
+- [x] 2.2 Add `deleteAccent`, `deleteTint` and `deleteChip` to `KeyboardColors`
+  for light and dark palettes and include them in `sameAs`.
+
+## 3. Ruler and chip rendering
+
+- [x] 3.1 In `KeyboardView.kt`, open the ruler after 12 dp leftward travel,
+  replace Delete's row with a rounded track, draw passed fill, grouped ticks
+  (red passed, hint color remaining, capped at `MAX_TICKS`), clamp the red
+  thumb with tick panning beyond the left end, and tick haptics on word count
+  changes.
+- [x] 3.2 Replace the bar with the struck-through pink chip while a non-blank
+  preview is active; restore the normal bar at zero/cancel/end. Keep tap Delete,
+  hold-repeat and key preview behavior unchanged.
+
+## 4. Verification
+
+- [x] 4.1 Run `cd platforms/android && NEPTYPE_VOICE=0 gradle
+  testDebugUnitTest assembleDebug -Pandroid.injected.build.abi=arm64-v8a` and
+  confirm the new and existing tests pass.
+- [x] 4.2 (manual, emulator) Verify tap delete, 1–5 word slides, ruler fill and
+  ticks, chip with strike-through, live selection, release deletion, retract to
+  zero, cancel via Back, clamp/retract to one word, and a ~100-word paragraph
+  with panning, clamping, ellipsized chip and deletion on release.
+- [x] 4.3 (manual, emulator) Verify dark and light keyboard palettes and
+  Devanagari selection/chip rendering.
+- [ ] 4.4 (manual, phone) Verify the same interactions on the Galaxy S22 Ultra
+  with the debug APK, and capture before/after screenshots and screen
+  recordings for the pull request.
