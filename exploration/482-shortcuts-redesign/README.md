@@ -4,6 +4,8 @@ Four design directions for replacing the shortcut bubbles in the phone keyboard 
 
 These are **mockups for choosing a direction** — nothing is implemented yet, and the spec at `openspec/specs/phone-text-shortcuts/spec.md` is unchanged.
 
+**Review verdict:** both independent reviewers rank **B — Shortcuts key + panel** first, with **C** second. See [REPORT.md](REPORT.md) for the recommendation, refinements, cheap variants and spec changes, and [UX/a11y review](reviews/ux-a11y.md) + [visual/product review](reviews/visual-product.md) for the reasoning.
+
 ## At a glance
 
 | | A · Plain labels | B · Shortcuts key + panel | C · Inline labels + More | D · Shortcut palette |
