@@ -77,6 +77,15 @@ AXE_CORE_PATH=/path/to/axe-core/axe.min.js npm --prefix landing-page run downloa
 
 The check covers both languages at 320, 390, 768, 1024, and 1440 pixels, eight device profiles, coming-soon states, setup links, keyboard access, mobile menus, no-JavaScript fallback, and the browser engine/clipboard. Screenshots and a JSON report go to the ignored `landing-page/reports/downloads/` directory.
 
+Verify a downloaded installer against the published metadata, without downloading or running it:
+
+```sh
+python3 scripts/verify-release.py mac ~/Downloads/NepType-0.1.11-macos-universal.dmg
+python3 scripts/verify-release.py windows ~/Downloads/NepType-0.1.8-preview.1-windows-x64-setup.exe
+```
+
+The helper reads `landing-page/mac-release.json` or `windows-release.json` and checks the byte count and SHA-256. On macOS it also checks the Developer ID signature, stapled notarization ticket and Gatekeeper assessment with `codesign`, `xcrun stapler` and `spctl`; for Windows it checks that the PE certificate table is empty for the unsigned release or present when metadata says signed. It prints pass/fail lines and exits non-zero on a mismatch. `--skip-signature` checks bytes and SHA-256 only, and `--json` prints machine-readable results.
+
 ### Mac download releases
 
 Run `bash scripts/package-mac.sh` from the repository root with `NEPTYPE_MAC_SIGNING_IDENTITY` set to an existing Developer ID Application identity and `NEPTYPE_MAC_NOTARY_PROFILE` set to an existing notarytool Keychain profile. `NEPTYPE_MAC_VERSION` and `NEPTYPE_MAC_BUILD` default to 0.1.0 and 1. The script builds both macOS 13 architectures, signs and notarizes the app, creates a DMG with an Applications shortcut, then signs, notarizes, staples and verifies the DMG. It does not create credentials or change Keychain permissions.
