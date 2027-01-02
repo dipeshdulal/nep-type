@@ -123,6 +123,24 @@ class DeletePresses {
 
 /** Sliding left from Delete selects whole words before the caret, as on Gboard. */
 object DeleteSwipe {
+    /** How much text before the caret a slide can reach, kept within what Undo can restore. */
+    const val REACH = EditHistory.LIMIT
+
+    /** How many words before the caret [words] can take: no more than are actually there. */
+    fun available(before: String, words: Int): Int {
+        if (words <= 0 || before.isEmpty()) return 0
+        var i = before.length
+        var count = 0
+        while (count < words) {
+            val from = i
+            while (i > 0 && before[i - 1].isWhitespace()) i--
+            while (i > 0 && !before[i - 1].isWhitespace()) i--
+            if (i == from) break
+            count++
+        }
+        return count
+    }
+
     /** How many characters before the caret [words] words take, with the spaces after each. */
     fun span(before: String, words: Int): Int {
         var i = before.length

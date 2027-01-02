@@ -3362,15 +3362,26 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         return true
     }
 
-    override fun onDeleteSwipe(words: Int) {
-        if (!sliding || words == swipeWords) return
-        if (swipeCaret < 0 && (words == 0 || !beginSelecting())) return
-        swipeWords = words
-        val span = DeleteSwipe.span(swipeBefore, words)
+    override fun onDeleteSwipe(words: Int): Int {
+        if (!sliding) return 0
+        if (words == 0) {
+            if (swipeCaret >= 0 && swipeWords != 0) {
+                swipeWords = 0
+                edit { it.setSelection(swipeCaret, swipeCaret) }
+                keyboard?.deletePreview = ""
+            }
+            return 0
+        }
+        if (swipeCaret < 0 && !beginSelecting()) return 0
+        val actual = DeleteSwipe.available(swipeBefore, words)
+        if (actual == swipeWords) return actual
+        swipeWords = actual
+        val span = DeleteSwipe.span(swipeBefore, actual)
         val start = swipeCaret - span
         edit { it.setSelection(start, swipeCaret) }
         // The chip above the keys shows the tail of what the slide covers, struck through.
         keyboard?.deletePreview = DeleteSwipe.preview(swipeBefore, span, DELETE_PREVIEW_CHARS)
+        return actual
     }
 
     override fun onDeleteSwipeEnd(cancelled: Boolean) {
@@ -3693,7 +3704,8 @@ class NepTypeInputMethodService : InputMethodService(), KeyboardView.Listener {
         private const val DELETE_REPEAT_INTERVAL = 50L
         private const val NEPALI_MODE = "neptype.keyboard.nepaliMode"
         private const val ENGLISH = "neptype.keyboard.english"
-        private const val SWIPE_REACH = 1000
+        /** How much text before the caret a Delete slide can reach; within what Undo can restore. */
+        private const val SWIPE_REACH = DeleteSwipe.REACH
         /** How much of the slide's text the chip above the keys is given; it shows the tail that fits. */
         private const val DELETE_PREVIEW_CHARS = 160
         /** Loads the dictionary, then looks up completions. */

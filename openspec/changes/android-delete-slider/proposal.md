@@ -15,31 +15,38 @@ deletes precise.
 
 - While Delete slides left past 12 dp, its row becomes a ruler:
   - Delete becomes a red thumb with the delete icon; the rest of the row is
-    replaced by a rounded track.
+    replaced by a rounded track spanning Delete's row, so the ruler follows
+    the keyboard's full-width or one-handed block.
   - The track to the right of the thumb is tinted pink; marks left of the
     thumb are red (deleted words) and marks right of it are neutral.
   - Marks take the next word boundary at least 18 dp of travel past the
     previous mark, so gaps stay even while the words between marks grow
     gradually with the accelerating scale; every fourth mark is taller, and
     dragging past the left end of the track pans the marks.
+- The slide stops at the last word before the caret: the word count, thumb,
+  passed marks and haptics stop changing once no more words are available.
+- Its snapshot stays within what Undo restores (`EditHistory.LIMIT`, 1000
+  characters) via a single `DeleteSwipe.REACH` constant, and a test checks that
+  a slide to that reach can be undone.
 - Word selection uses a non-linear scale (`DeleteSliderScale`): the first four
   words keep a steady 20 dp step for precise short deletes, then the step
   accelerates so a phone keyboard reaches roughly seventy words and dragging
   farther reaches hundreds.
 - The bar above the keys is replaced during a slide by a struck-through chip
   showing the tail of the selected words, ellipsized at the start to 160
-  characters, so long deletes show what is about to go.
+  characters, so long deletes show what is about to go. In one-handed mode the
+  chip stays centred in the one-handed block.
 - The editor selection still previews live; lifting commits the deletion, and
   dragging back to zero words or cancelling the touch leaves the text intact.
 - Delete tap and hold-to-repeat stay unchanged; slide-start haptic ticks fire
   when word count changes if key taps are enabled.
 - Add delete accent, tint and chip colors to the light and dark keyboard
-  palettes and add JVM tests for the scale, its inverse, tick placement inputs
-  and chip preview.
+  palettes and add JVM tests for the scale, its inverse, tick placement inputs,
+  chip preview, last-word clamping and undoability of the full slide reach.
 
 Out of scope: undo/redo arrows after deletion, iOS/Windows/macOS/Linux
-keyboards, engine/dictionary changes, settings, and reading more than the
-existing 4000-character snapshot before the caret.
+keyboards, engine/dictionary changes, settings, and reading more than Undo's
+1000-character snapshot (`EditHistory.LIMIT`) before the caret.
 
 ## Capabilities
 
@@ -61,7 +68,8 @@ None.
   - `platforms/android/app/src/main/java/app/neptype/keyboard/ime/NepTypeInputMethodService.kt`
   - `platforms/android/app/src/main/java/app/neptype/keyboard/ime/HeldKeys.kt`
   - `platforms/android/app/src/main/java/app/neptype/keyboard/ui/Theme.kt`
-  - Android JVM tests for the scale and chip preview.
+  - Android JVM tests for the scale, tick placement, chip preview, last-word
+    clamping and undo reach.
 - No engine, dictionary, data format, privacy, analytics or network changes.
 - Visible change: sliding from Delete shows a word ruler and a struck-through
   preview chip; no new setting is added.

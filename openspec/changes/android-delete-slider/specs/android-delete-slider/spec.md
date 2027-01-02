@@ -35,9 +35,10 @@ movement SHALL behave as a normal tap or hold.
 
 While a Delete slide is active, the keyboard SHALL replace Delete's row with a
 rounded track and draw Delete as a red thumb with the delete icon, clamped
-inside the track. The track to the right of the thumb SHALL be tinted; marks to
-the right of the thumb SHALL use the delete accent color and marks to the left
-SHALL use the hint color.
+inside the track. The track SHALL span the frames of Delete's row keys, so it
+follows the one-handed block when one-handed layout is on. The track to the
+right of the thumb SHALL be tinted; marks to the right of the thumb SHALL use
+the delete accent color and marks to the left SHALL use the hint color.
 
 #### Scenario: Ruler row replaces Delete's row
 
@@ -50,6 +51,12 @@ SHALL use the hint color.
 - **WHEN** the thumb moves left over the track
 - **THEN** the track to its right is tinted, marks up to the selected word
   count use the delete accent color, and the remaining marks use the hint color
+
+#### Scenario: Ruler follows the one-handed block
+
+- **WHEN** one-handed layout is on and Delete slides
+- **THEN** the ruler track and thumb remain inside the one-handed block and the
+  preview chip stays centred in that block
 
 ### Requirement: Ruler marks keep even gaps and pan
 
@@ -77,6 +84,37 @@ the marks rather than stop the scale.
   track
 - **THEN** the thumb stays clamped at the track's left end and the ruler marks
   pan right so the selected word count keeps increasing
+
+### Requirement: Slide stops at the last available word
+
+The requested word count SHALL be capped at the words actually present before
+the caret. Once that cap is reached, further sliding SHALL NOT change the word
+count, preview, ruler thumb, passed marks or haptic ticks. Releasing after
+selecting every available word SHALL delete those words.
+
+#### Scenario: Short text stops counting
+
+- **WHEN** the text has five words before the caret and the user slides past
+  the distance for five words
+- **THEN** five words stay selected, the preview stays on those five words,
+  the thumb stops at the fifth word, and no further haptic ticks fire
+
+#### Scenario: Slide reaches the end of the text
+
+- **WHEN** the user slides farther left than the last available word
+- **THEN** the selected words are still deleted on lift
+
+### Requirement: Slide stays within Undo reach
+
+The service's slide snapshot SHALL be limited by
+`DeleteSwipe.REACH = EditHistory.LIMIT` (1000 characters), so any deletion a
+slide can make can be restored by Undo. A test SHALL verify that a slide of the
+full snapshot reach can be undone.
+
+#### Scenario: Full slide reach can be undone
+
+- **WHEN** the user slides to the snapshot reach, lifts, and taps Undo
+- **THEN** the text before the slide is restored
 
 ### Requirement: Non-linear word scale reaches long text precisely
 
@@ -107,8 +145,9 @@ across one phone keyboard, and SHALL keep increasing across long documents.
 
 During a slide the service SHALL select the chosen words before the caret in
 the editor so the deletion is previewed live. Selection SHALL come from a
-snapshot of up to 4000 characters before the caret, and preview indexing SHALL
-work when the document before the caret is longer than that snapshot.
+snapshot of up to 1000 characters (`EditHistory.LIMIT`) before the caret, and
+preview indexing SHALL work when the document before the caret is longer than
+that snapshot.
 
 #### Scenario: Editor selection previews the words
 
@@ -117,7 +156,7 @@ work when the document before the caret is longer than that snapshot.
 
 #### Scenario: Preview works past the snapshot length
 
-- **WHEN** the document has more than 4000 characters before the caret and the
+- **WHEN** the document has more than 1000 characters before the caret and the
   selected span is shorter than 160 characters
 - **THEN** the preview is taken relative to the end of the snapshot without an
   index error
@@ -172,14 +211,15 @@ selected or composing text handling around the slide SHALL be preserved.
 
 ### Requirement: Haptics and palette support
 
-A word-count change during a slide SHALL trigger a `CLOCK_TICK` haptic when key
-taps are enabled. Delete accent, tint and chip colors SHALL be defined for both
-light and dark keyboard palettes.
+An actual word-count change during a slide SHALL trigger a `CLOCK_TICK`
+haptic when key taps are enabled. Delete accent, tint and chip colors SHALL be
+defined for both light and dark keyboard palettes.
 
 #### Scenario: Haptic tick on word change
 
 - **WHEN** key taps are enabled and the selected word count changes
-- **THEN** one `CLOCK_TICK` haptic is performed per change
+- **THEN** one `CLOCK_TICK` haptic is performed per change, and none while the
+  count is capped at the last available word
 
 #### Scenario: Colors update with appearance
 

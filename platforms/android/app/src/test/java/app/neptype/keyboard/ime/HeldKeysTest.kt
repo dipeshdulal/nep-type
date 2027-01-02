@@ -98,6 +98,30 @@ class HeldKeysTest {
     }
 
     @Test
+    fun aSlideStopsAtTheWordsInTheText() {
+        assertEquals(0, DeleteSwipe.available("", 5))
+        assertEquals(1, DeleteSwipe.available("hello world again", 1))
+        assertEquals(3, DeleteSwipe.available("hello world again", 5))
+        assertEquals(2, DeleteSwipe.available("म नमस्ते ", 5))
+        assertEquals(1, DeleteSwipe.available("   ", 5))
+        assertEquals(0, DeleteSwipe.available("hello", 0))
+    }
+
+    @Test
+    fun aSlideOfTheSnapshotReachCanBeUndone() {
+        assertTrue(DeleteSwipe.REACH <= EditHistory.LIMIT)
+        val field = "a".repeat(DeleteSwipe.REACH)
+        val history = EditHistory()
+        history.start(FieldText(field, true))
+        history.prepare(deletes = true)
+        history.insert("")
+        history.remove(DeleteSwipe.REACH)
+        history.close()
+        assertTrue(history.canUndo)
+        assertEquals(EditHistory.Change("", field), history.plan(true, FieldText("", true)))
+    }
+
+    @Test
     fun theDeleteChipShowsTheTailOfWhatTheSlideCovers() {
         val text = "hello world again"
         assertEquals("", DeleteSwipe.preview(text, 0, 160))

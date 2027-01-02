@@ -153,8 +153,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         fun onDeleteUp(deletes: Boolean)
         /** A slide left from Delete begins. False keeps Delete as it is. */
         fun onDeleteSwipeStart(): Boolean
-        /** Selects this many words before the caret, as the finger slides. */
-        fun onDeleteSwipe(words: Int)
+        /** Selects this many words before the caret, as the finger slides.
+         * Returns the words actually taken, capped at the text before the caret. */
+        fun onDeleteSwipe(words: Int): Int
         /** cancelled: the touch was taken away (another window, a call), so nothing is deleted. */
         fun onDeleteSwipeEnd(cancelled: Boolean)
         /** What a held key offers, or null to type it on release as usual. */
@@ -311,6 +312,8 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
     private var deleteFingerX = 0f
     private var deleteSwiping = false
     private var deleteWords = 0
+    /** Most words before the caret, once a slide has reached them; -1 until known. */
+    private var deleteMaxWords = -1
     private var targets: List<KeyDecoder.Target> = emptyList()
     private var keypadFrames: List<KeypadBounds> = emptyList()
 
@@ -644,7 +647,9 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val restCenter = rest.centerX()
         val minCenter = track.left + thumbW / 2f
         val travelRangePx = max(0f, restCenter - minCenter)
-        val travelPx = max(0f, deleteDownX - deleteFingerX)
+        val rawTravelPx = max(0f, deleteDownX - deleteFingerX)
+        // Once the slide has reached the first word in the text, the thumb stops there.
+        val travelPx = if (deleteMaxWords >= 0) min(rawTravelPx, context.dpf(DeleteSliderScale.travelDp(deleteMaxWords))) else rawTravelPx
         val words = deleteWords
         val panDp = max(0f, toDp(travelPx) - toDp(travelRangePx))
         val thumbCenter = max(minCenter, restCenter - travelPx)
@@ -679,7 +684,6 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         sliderFill.color = colors.deleteAccent
         canvas.drawRoundRect(thumb, radius, radius, sliderFill)
         IconPainter.draw(canvas, Icon.DELETE, thumb, context.dpf(delete.iconSize), Color.WHITE)
-    }
     }
 
     private fun trailAlpha(now: Long, time: Long, extra: Float = 1f): Int {
@@ -1092,7 +1096,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         when (key.kind) {
             Key.Kind.CHARACTER -> if (!previewSuppressed) popupKey = key
             Key.Kind.DELETE -> {
-                deletePointer = id; deleteDownX = x; deleteFingerX = x; deleteWords = 0; deleteSwiping = false
+                deletePointer = id; deleteDownX = x; deleteFingerX = x; deleteWords = 0; deleteMaxWords = -1; deleteSwiping = false
                 listener?.onDeleteDown()
             }
             Key.Kind.IMMEDIATE -> listener?.onKey(key)
@@ -1231,7 +1235,7 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         if (menuKey === key) closeMenu()
         if (key.kind == Key.Kind.DELETE) {
             val swiped = deleteSwiping && id == deletePointer
-            if (id == deletePointer) { deletePointer = -1; deleteSwiping = false; deleteFingerX = 0f; deleteWords = 0 }
+            if (id == deletePointer) { deletePointer = -1; deleteSwiping = false; deleteFingerX = 0f; deleteWords = 0; deleteMaxWords = -1 }
             if (swiped) listener?.onDeleteSwipeEnd(cancelled) else listener?.onDeleteUp(deletes = !cancelled)
         }
         if (key.kind == Key.Kind.SPACE || key.kind == Key.Kind.SYSTEM) endHold(id)
@@ -1394,14 +1398,19 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
             deleteSwiping = listener?.onDeleteSwipeStart() == true
             if (!deleteSwiping) { deletePointer = -1; return }
             deleteWords = 0
+            deleteMaxWords = -1
         }
-        val words = DeleteSliderScale.words(toDp(max(0f, slid)))
+        val requested = DeleteSliderScale.words(toDp(max(0f, slid)))
+        val words = if (deleteMaxWords >= 0) min(requested, deleteMaxWords) else requested
         if (words != deleteWords) {
-            deleteWords = words
-            if (KeyTaps.enabled) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            listener?.onDeleteSwipe(words)
+            val actual = listener?.onDeleteSwipe(words) ?: words
+            if (actual < words) deleteMaxWords = actual
+            if (actual != deleteWords) {
+                deleteWords = actual
+                if (KeyTaps.enabled) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+            invalidate()
         }
-        invalidate()
     }
 
     private fun startTrailFade() {
