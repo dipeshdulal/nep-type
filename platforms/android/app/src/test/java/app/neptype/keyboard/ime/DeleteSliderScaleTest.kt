@@ -47,4 +47,19 @@ class DeleteSliderScaleTest {
             previous = step
         }
     }
+
+    @Test
+    fun rulerMarksKeepEvenGapsAtWordBoundaries() {
+        val marks = DeleteSliderScale.tickWords(500)
+        assertTrue(marks.size > 20)
+        assertEquals(1, marks.first())
+        for (i in 1 until marks.size) {
+            val gap = DeleteSliderScale.travelDp(marks[i]) - DeleteSliderScale.travelDp(marks[i - 1])
+            assertTrue("gap before ${marks[i]}: $gap", gap >= DeleteSliderScale.TICK_STEP_DP - 0.001f)
+            // The next word after the previous mark would have been too close, so the gap cannot
+            // grow beyond one word step past the target.
+            assertTrue("gap before ${marks[i]}: $gap", gap <= DeleteSliderScale.TICK_STEP_DP + 8f)
+        }
+        for (i in 1 until marks.size) assertTrue(marks[i] > marks[i - 1])
+    }
 }

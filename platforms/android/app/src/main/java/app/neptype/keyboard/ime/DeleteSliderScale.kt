@@ -20,6 +20,8 @@ object DeleteSliderScale {
     const val FINE_WORDS = 4
     /** Leftward travel, in dp, that removes one of the first [FINE_WORDS] words. */
     const val FINE_STEP_DP = 20f
+    /** Marks on the ruler sit at least this far apart, so the scale reads as an even ruler. */
+    const val TICK_STEP_DP = 18f
 
     /** Fine travel used up before the curve starts: four words at 20 dp. */
     private const val FINE_TRAVEL_DP = FINE_WORDS * FINE_STEP_DP
@@ -51,5 +53,25 @@ object DeleteSliderScale {
         val scale = QUADRATIC_SCALE_DP * QUADRATIC_SCALE_DP
         val extra = (-1f / LINEAR_STEP_DP + sqrt(1f / (LINEAR_STEP_DP * LINEAR_STEP_DP) + 4f * (words - FINE_WORDS) / scale)) * scale / 2f
         return FINE_TRAVEL_DP + extra
+    }
+
+    /**
+     * Word counts at which the ruler draws a mark, up to [lastWord]: each mark takes the first word
+     * boundary at least [spacingDp] of travel past the previous mark. The gaps between marks stay
+     * close to even while every mark is still a real word boundary; the words between marks grow
+     * gradually with the accelerating scale.
+     */
+    fun tickWords(lastWord: Int, spacingDp: Float = TICK_STEP_DP): List<Int> {
+        if (lastWord <= 0) return emptyList()
+        val marks = ArrayList<Int>()
+        var lastTravel = Float.NEGATIVE_INFINITY
+        for (n in 1..lastWord) {
+            val travel = travelDp(n)
+            if (travel - lastTravel >= spacingDp) {
+                marks.add(n)
+                lastTravel = travel
+            }
+        }
+        return marks
     }
 }

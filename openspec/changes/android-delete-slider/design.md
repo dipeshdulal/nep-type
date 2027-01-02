@@ -49,9 +49,12 @@ steps, inverse agreement and long reach.
   clamp pans the ticks.
 - The passed part is tinted with `deleteTint`; marks up to the current word
   count use `deleteAccent` and the rest use the hint color.
-- Ticks are every word up to 12, every 4th up to 48, every 8th up to 160 and
-  every 16th after that, with longer marks for major ticks. Drawing is capped
-  at `MAX_TICKS` to bound per-frame work.
+- Ticks are chosen by `DeleteSliderScale.tickWords`: starting at word 1, each
+  mark takes the first word boundary at least 18 dp (`TICK_STEP_DP`) of travel
+  past the previous mark. Gaps therefore stay between roughly 18 and 25 dp while
+  every mark remains a real word boundary and the words per mark grow gradually.
+  Every fourth mark is taller; colors track whether the mark is within the
+  selected word count. Drawing is capped at `MAX_TICKS` to bound per-frame work.
 - A word-count change triggers a `CLOCK_TICK` haptic when `KeyTaps.enabled`.
 
 ### D3. Preview chip

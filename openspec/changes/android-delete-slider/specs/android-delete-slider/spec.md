@@ -37,9 +37,7 @@ While a Delete slide is active, the keyboard SHALL replace Delete's row with a
 rounded track and draw Delete as a red thumb with the delete icon, clamped
 inside the track. The track to the right of the thumb SHALL be tinted; marks to
 the right of the thumb SHALL use the delete accent color and marks to the left
-SHALL use the hint color. Ticks SHALL be grouped coarser as the scale grows,
-and travel beyond the track's left end SHALL pan the marks rather than stop the
-scale.
+SHALL use the hint color.
 
 #### Scenario: Ruler row replaces Delete's row
 
@@ -52,6 +50,26 @@ scale.
 - **WHEN** the thumb moves left over the track
 - **THEN** the track to its right is tinted, marks up to the selected word
   count use the delete accent color, and the remaining marks use the hint color
+
+### Requirement: Ruler marks keep even gaps and pan
+
+Ruler marks SHALL be chosen so each mark sits at the first word boundary at
+least 18 dp of travel past the previous mark. Gaps SHALL stay near even while
+every mark is a real word boundary and the words per mark grow gradually. Every
+fourth mark SHALL be taller, and travel beyond the track's left end SHALL pan
+the marks rather than stop the scale.
+
+#### Scenario: Ruler marks keep even gaps
+
+- **WHEN** the ruler draws marks up to a large word count
+- **THEN** each mark is a word boundary at least 18 dp of travel past the
+  previous mark, so gaps stay within a few dp of each other and the words
+  between marks grow gradually
+
+#### Scenario: Every fourth mark is taller
+
+- **WHEN** the ruler draws its marks
+- **THEN** every fourth mark, counted from the first, is taller than the others
 
 #### Scenario: Dragging beyond the track pans ticks
 

@@ -661,13 +661,12 @@ class KeyboardView(context: Context, private val decoder: KeyDecoder) : View(con
         val reachDp = toDp(travelRangePx) + toDp(max(0f, track.right - restCenter)) + 1f
         val lastTick = min(DeleteSliderScale.words(panDp + reachDp) + 1, MAX_TICKS)
         val tickStroke = context.dpf(2f)
-        for (n in 1..lastTick) {
-            // Fine marks near the caret; further out only grouped marks, so a coarse scale stays a ruler.
-            val grouping = when { n <= 12 -> 1; n <= 48 -> 4; n <= 160 -> 8; else -> 16 }
-            if (n % grouping != 0) continue
+        // Marks sit at real word boundaries spaced at least TICK_STEP_DP apart, so gaps stay even.
+        for ((mark, n) in DeleteSliderScale.tickWords(lastTick).withIndex()) {
             val x = restCenter - context.dpf(DeleteSliderScale.travelDp(n) - panDp)
             if (x < track.left - tickStroke || x > track.right + tickStroke) continue
-            val major = grouping > 1 || n % 4 == 0
+            // Every fourth mark is taller, giving the ruler an even rhythm without uneven gaps.
+            val major = (mark + 1) % 4 == 0
             val height = track.height() * (if (major) 0.34f else 0.19f)
             sliderStroke.color = if (n <= words) colors.deleteAccent else colors.hint
             sliderStroke.strokeWidth = if (major) context.dpf(2.2f) else context.dpf(1.7f)

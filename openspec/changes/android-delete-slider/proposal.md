@@ -18,8 +18,10 @@ deletes precise.
     replaced by a rounded track.
   - The track to the right of the thumb is tinted pink; marks left of the
     thumb are red (deleted words) and marks right of it are neutral.
-  - Tick grouping gets coarser as the scale grows, and dragging past the left
-    end of the track pans the ticks so longer slides keep progressing.
+  - Marks take the next word boundary at least 18 dp of travel past the
+    previous mark, so gaps stay even while the words between marks grow
+    gradually with the accelerating scale; every fourth mark is taller, and
+    dragging past the left end of the track pans the marks.
 - Word selection uses a non-linear scale (`DeleteSliderScale`): the first four
   words keep a steady 20 dp step for precise short deletes, then the step
   accelerates so a phone keyboard reaches roughly seventy words and dragging

@@ -23,10 +23,13 @@
 ## 3. Ruler and chip rendering
 
 - [x] 3.1 In `KeyboardView.kt`, open the ruler after 12 dp leftward travel,
-  replace Delete's row with a rounded track, draw passed fill, grouped ticks
-  (red passed, hint color remaining, capped at `MAX_TICKS`), clamp the red
+  replace Delete's row with a rounded track, draw passed fill, marks from
+  `DeleteSliderScale.tickWords` at least 18 dp apart (red passed, hint color
+  remaining, capped at `MAX_TICKS`, every fourth mark taller), clamp the red
   thumb with tick panning beyond the left end, and tick haptics on word count
   changes.
+- [x] 3.1a Add `DeleteSliderScale.tickWords` and its JVM test so ruler gaps stay
+  near even at real word boundaries; verify `gradle testDebugUnitTest` passes.
 - [x] 3.2 Replace the bar with the struck-through pink chip while a non-blank
   preview is active; restore the normal bar at zero/cancel/end. Keep tap Delete,
   hold-repeat and key preview behavior unchanged.
