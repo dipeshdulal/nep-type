@@ -51,6 +51,17 @@ The [NepType website dashboard](https://us.posthog.com/project/329288/dashboard/
 
 Add `?analytics_test=1` when checking the deployed site; it now suppresses all website analytics and consent prompts. Counts describe browsers with analytics on and clicks, not all visitors or verified installations. Consent and payload tests use harmless synthetic fixtures with vendor requests intercepted. Final release also requires actual Google-tag payload inspection for the configured stream, with enhanced measurement verified off. Keep GA engagement separate from Search Console and do not join anonymous queries to conversions. `mac-release.json` selects the verified Mac DMG. `APP_DOWNLOAD_URL` can override its HTTPS URL. The homepage download and Mac page button emit `neptype_download_clicked`.
 
+After a production build, run the browser analytics check with installed Google Chrome and synthetic build settings:
+
+```sh
+CONTEXT=production PUBLIC_GA_MEASUREMENT_ID=G-TEST000001 \
+  PUBLIC_POSTHOG_KEY=phc_fixture PUBLIC_POSTHOG_HOST=https://events.invalid \
+  npm --prefix landing-page run build
+EXPECT_POSTHOG=1 npm --prefix landing-page run analytics:verify-browser
+```
+
+It checks automatic startup, opt-out and re-enabling, DNT/GPC, cross-tab revocation, blocked storage, no-JavaScript behavior, typing and copy with analytics off, and coarse payloads using intercepted Google and PostHog fixtures. With `EXPECT_POSTHOG=1`, it also decodes PostHog payloads, checks the reviewed property keys, and verifies that no typed sentinel or opted-out event is sent. Screenshots and `browser-fixture.json` go to the ignored `landing-page/reports/ga-automatic-2026-11-10/` directory. These isolated fixture checks do not replace live-provider payload inspection for the configured stream.
+
 ## SEO and content
 
 The build includes unique titles and descriptions, self-referencing canonical URLs, reciprocal English/Nepali `hreflang` links, social cards, page-specific JSON-LD, and `sitemap.xml`. Homepage markup describes the browser `WebApplication`; the Mac page describes the native `SoftwareApplication`. Supporting pages have breadcrumbs and the bilingual guide has `TechArticle` markup matching its visible project byline and publication date. App markup uses actual product details without invented offers, reviews, or ratings. Search Console verification and sitemap submission require the production site and an authorized Google account.
